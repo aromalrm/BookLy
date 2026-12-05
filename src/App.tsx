@@ -1,66 +1,43 @@
-import { useEffect, useState } from 'react';
-import { Desktop } from './components/desktop/Desktop';
-import { useShutdown } from './lib/shutdown';
-import { openers } from './lib/windows';
-import { useLibrary } from './lib/store';
-import { OPEN_KEY } from './components/reader/Reader';
-
-const SPLASH_KEY = 'bookly95:booted';
-
-function Splash({ onDone }: { onDone: () => void }) {
-  useEffect(() => {
-    const t = setTimeout(onDone, 2200);
-    return () => clearTimeout(t);
-  }, [onDone]);
-  return (
-    <div className="splash" onClick={onDone} role="button" aria-label="Skip startup">
-      <div className="logo">
-        Book<b>Ly</b>
-        <br />
-        95
-      </div>
-      <div className="sub">Starting up the stacks…</div>
-      <div className="bar" />
-      <div className="hint">click to skip</div>
-    </div>
-  );
-}
+import { useEffect } from 'react';
+import { useRoute } from './lib/router';
+import { useUi } from './lib/ui';
+import { currentTimeOfDay, useLibrary } from './lib/store';
+import { Nav } from './components/Nav';
+import { PetLayer } from './components/PetLayer';
+import { BookSheet } from './components/BookSheet';
+import { OrderModal } from './components/OrderModal';
+import { VibeMixer } from './components/VibeMixer';
+import { Toasts } from './components/Toasts';
+import { Dictionary } from './components/reader/Dictionary';
+import { Reader } from './components/reader/Reader';
+import { Cafe } from './pages/Cafe';
+import { Shelves } from './pages/Shelves';
+import { Corner } from './pages/Corner';
 
 export function App() {
-  const [booting, setBooting] = useState(() => !sessionStorage.getItem(SPLASH_KEY) && !navigator.webdriver);
-  const off = useShutdown((s) => s.off);
-  const setOff = useShutdown((s) => s.set);
+  const route = useRoute();
+  const { bookSheet, orderOpen, mixerOpen, define } = useUi();
+  const timePref = useLibrary((s) => s.prefs.timeOfDay);
+  const time = currentTimeOfDay(timePref);
 
-  // First-run: open the stacks so there's something to browse right away.
+  // Late night and golden hour dim the whole café.
   useEffect(() => {
-    if (booting) return;
-    const params = new URLSearchParams(location.search);
-    const read = Number(params.get('read') ?? localStorage.getItem(OPEN_KEY));
-    const { books, loans } = useLibrary.getState();
-    if (read && books[read]) openers.reader(read, books[read].title);
-    else if (Object.keys(loans).length === 0) openers.search();
-  }, [booting]);
+    document.documentElement.dataset.time = time;
+  }, [time]);
 
   return (
     <>
-      <Desktop />
-      {booting && (
-        <Splash
-          onDone={() => {
-            sessionStorage.setItem(SPLASH_KEY, '1');
-            setBooting(false);
-          }}
-        />
-      )}
-      {off && (
-        <div className="shutdown" onClick={() => setOff(false)} role="button">
-          <p>
-            It's now safe to close
-            <br />
-            your library book.
-          </p>
-        </div>
-      )}
+      {route.page !== 'read' && <Nav route={route} />}
+      {route.page === 'cafe' && <Cafe />}
+      {route.page === 'shelves' && <Shelves q={route.q} vibe={route.vibe} />}
+      {route.page === 'corner' && <Corner tab={route.tab} />}
+      {route.page === 'read' && <Reader key={route.id} bookId={route.id} />}
+      <PetLayer sleepy={route.page === 'read'} reserveRight={route.page === 'read' ? 580 : 0} />
+      {bookSheet !== null && <BookSheet id={bookSheet} />}
+      {orderOpen && <OrderModal />}
+      {mixerOpen && <VibeMixer />}
+      {define && <Dictionary word={define} />}
+      <Toasts />
     </>
   );
 }

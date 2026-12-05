@@ -2,28 +2,23 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { authorName, getBook, shortTitle } from '../../lib/gutendex';
 import { minutesLeftInChapter, parseBook, percentAt, type ParsedBook } from '../../lib/bookText';
 import { loadText } from '../../lib/storage';
-import { todayKey, useLibrary, type Highlight, type ReaderTheme } from '../../lib/store';
-import { openers, useWindows } from '../../lib/windows';
-import { sfx } from '../../lib/sound';
+import { useLibrary, type Highlight } from '../../lib/store';
+import { foodById } from '../../lib/menu';
+import { href } from '../../lib/router';
+import { useUi } from '../../lib/ui';
+import { sfx } from '../../lib/sfx';
+import { Cup } from '../Cup';
+import { ReaderSettings } from './ReaderSettings';
 import { comparePos, domToPos, segmentParagraph, type Pos } from './selection';
 
-const GAP = 64;
-export const OPEN_KEY = 'bookly95:open-reader';
+const GAP = 72;
 
 type Popover =
   | { kind: 'selection'; x: number; y: number; start: Pos; end: Pos; text: string }
   | { kind: 'highlight'; x: number; y: number; hl: Highlight }
   | { kind: 'note'; x: number; y: number; hl: Highlight; draft: string };
 
-const Paragraph = memo(function Paragraph({
-  text,
-  index,
-  highlights,
-}: {
-  text: string;
-  index: number;
-  highlights: Highlight[];
-}) {
+const Paragraph = memo(function Paragraph({ text, index, highlights }: { text: string; index: number; highlights: Highlight[] }) {
   const segs = segmentParagraph(text, index, highlights);
   return (
     <p data-p={index} className={text.includes('\n') ? 'verse' : undefined}>
@@ -40,17 +35,14 @@ const Paragraph = memo(function Paragraph({
   );
 });
 
-export function Reader({ bookId, winId }: { bookId: number; winId: string }) {
+export function Reader({ bookId }: { bookId: number }) {
   const meta = useLibrary((s) => s.books[bookId]);
   const prefs = useLibrary((s) => s.prefs);
+  const order = useLibrary((s) => s.order);
   const allHighlights = useLibrary((s) => s.highlights);
-  const pagesToday = useLibrary((s) => s.pagesByDay[todayKey()] ?? 0);
-  const { saveProgress, logPage, addHighlight, updateHighlight, removeHighlight, setPrefs, remember, borrow } =
-    useLibrary();
-  const isTop = useWindows((s) => {
-    const w = s.windows.find((x) => x.id === winId);
-    return !!w && !w.minimized && w.z === s.topZ;
-  });
+  const { saveProgress, turnPage, addHighlight, updateHighlight, removeHighlight, remember, shelve } = useLibrary();
+  const { toast, setOrderOpen, setMixerOpen, setDefine } = useUi();
+  const modalOpen = useUi((s) => s.orderOpen || s.mixerOpen || !!s.define || s.bookSheet !== null);
 
   const [book, setBook] = useState<ParsedBook | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,14 +51,15 @@ export function Reader({ bookId, winId }: { bookId: number; winId: string }) {
   const [page, setPage] = useState(0);
   const [pageCount, setPageCount] = useState(1);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [showToc, setShowToc] = useState(() => window.innerWidth > 1100);
+  const [winW, setWinW] = useState(window.innerWidth);
+  const [showToc, setShowToc] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [pop, setPop] = useState<Popover | null>(null);
   const [anchorPara, setAnchorPara] = useState(0);
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const colsRef = useRef<HTMLDivElement>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  // Where to land after the next layout: a paragraph, the chapter end, or keep the current anchor.
+  const bookRef = useRef<HTMLDivElement>(null);
   const pending = useRef<number | 'end' | null>(useLibrary.getState().progress[bookId]?.para ?? 0);
   const anchor = useRef(0);
 
@@ -81,7 +74,7 @@ export function Reader({ bookId, winId }: { bookId: number; winId: string }) {
           m = await getBook(bookId);
           remember(m);
         }
-        if (!useLibrary.getState().loans[bookId]) borrow(m);
+        if (!useLibrary.getState().shelves[bookId]) shelve(m, 'reading');
         const raw = await loadText(bookId, m.formats);
         if (cancelled) return;
         const parsed = parseBook(raw);
@@ -94,21 +87,22 @@ export function Reader({ bookId, winId }: { bookId: number; winId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [bookId, attempt, remember, borrow]);
+  }, [bookId, attempt, remember, shelve]);
 
-  // Remember the open book so a reload drops you straight back into it.
   useEffect(() => {
-    localStorage.setItem(OPEN_KEY, String(bookId));
+    if (meta) document.title = `${shortTitle(meta.title)} · bookly café`;
     return () => {
-      if (localStorage.getItem(OPEN_KEY) === String(bookId)) localStorage.removeItem(OPEN_KEY);
+      document.title = 'bookly café';
     };
-  }, [bookId]);
+  }, [meta]);
 
   useEffect(() => {
-    if (meta) useWindows.getState().setTitle(winId, `${shortTitle(meta.title)} - Reading Room`);
-  }, [meta, winId]);
+    const on = () => setWinW(window.innerWidth);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
 
-  // ── Track viewport size ──
+  // ── Track the page area ──
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -120,7 +114,8 @@ export function Reader({ bookId, winId }: { bookId: number; winId: string }) {
     return () => ro.disconnect();
   }, [book]);
 
-  const cols = size.w >= 900 ? 2 : 1;
+  const spread = winW >= 1180;
+  const cols = spread && size.w > prefs.width * 1.3 ? 2 : 1;
   const stride = size.w + GAP;
 
   const chapterHighlights = useMemo(
@@ -130,25 +125,24 @@ export function Reader({ bookId, winId }: { bookId: number; winId: string }) {
 
   const pageOfPara = useCallback(
     (para: number) => {
-      const cols = colsRef.current;
-      const el = cols?.querySelector<HTMLElement>(`p[data-p="${para}"]`);
-      if (!cols || !el || !stride) return 0;
+      const c = colsRef.current;
+      const el = c?.querySelector<HTMLElement>(`p[data-p="${para}"]`);
+      if (!c || !el || !stride) return 0;
       const rect = el.getClientRects()[0];
       if (!rect) return 0;
-      const rel = rect.left - cols.getBoundingClientRect().left;
-      return Math.max(0, Math.floor((rel + 2) / stride));
+      return Math.max(0, Math.floor((rect.left - c.getBoundingClientRect().left + 2) / stride));
     },
     [stride],
   );
 
   const firstParaOnPage = useCallback(
     (pg: number) => {
-      const cols = colsRef.current;
-      if (!cols || !stride) return 0;
-      const left = cols.getBoundingClientRect().left;
+      const c = colsRef.current;
+      if (!c || !stride) return 0;
+      const left = c.getBoundingClientRect().left;
       const lo = pg * stride - 2;
       const hi = (pg + 1) * stride - 2;
-      for (const el of cols.querySelectorAll<HTMLElement>('p[data-p]')) {
+      for (const el of c.querySelectorAll<HTMLElement>('p[data-p]')) {
         for (const r of el.getClientRects()) {
           const rel = r.left - left;
           if (rel >= lo && rel < hi) return Number(el.dataset.p);
@@ -159,54 +153,58 @@ export function Reader({ bookId, winId }: { bookId: number; winId: string }) {
     [stride],
   );
 
-  // ── Paginate: measure columns, then land on the right page ──
+  // ── Paginate ──
   useLayoutEffect(() => {
-    const cols = colsRef.current;
-    if (!book || !cols || !size.w) return;
-    const total = Math.max(1, Math.round((cols.scrollWidth + GAP) / stride));
+    const c = colsRef.current;
+    if (!book || !c || !size.w) return;
+    const total = Math.max(1, Math.round((c.scrollWidth + GAP) / stride));
     setPageCount(total);
     const target = pending.current;
     pending.current = null;
-    let pg: number;
-    if (target === 'end') pg = total - 1;
-    else pg = pageOfPara(target ?? anchor.current);
+    const pg = target === 'end' ? total - 1 : pageOfPara(target ?? anchor.current);
     setPage(Math.min(total - 1, pg));
-  }, [book, chapter, size, prefs.fontSize, prefs.lineHeight, prefs.font, prefs.margin, stride, pageOfPara]);
+  }, [book, chapter, size, cols, prefs.fontSize, prefs.lineHeight, prefs.font, stride, pageOfPara]);
 
-  // ── After each page settles, remember where we are ──
+  // ── Remember where we are ──
   useEffect(() => {
     if (!book || !size.w) return;
     const para = firstParaOnPage(page);
     anchor.current = para;
     setAnchorPara(para);
     const atEnd = chapter === book.chapters.length - 1 && page >= pageCount - 1;
-    const percent = atEnd ? 1 : percentAt(book, chapter, para);
     const prev = useLibrary.getState().progress[bookId];
-    saveProgress(bookId, { chapter, para, percent, finished: prev?.finished || atEnd });
-  }, [book, chapter, page, pageCount, size.w, bookId, firstParaOnPage, saveProgress]);
+    if (atEnd && !prev?.finished) {
+      toast('you finished it!! main character behaviour', '🏆');
+      sfx.ding();
+    }
+    saveProgress(bookId, { chapter, para, percent: atEnd ? 1 : percentAt(book, chapter, para), finished: prev?.finished || atEnd });
+  }, [book, chapter, page, pageCount, size.w, bookId, firstParaOnPage, saveProgress, toast]);
 
   const flip = (dir: 1 | -1) => {
-    colsRef.current?.animate(
-      [{ opacity: 0.25, transform: `translateX(${-page * stride + dir * -12}px)` }, {}],
-      { duration: 160, easing: 'steps(3)' },
-    );
+    colsRef.current?.animate([{ opacity: 0.35, transform: `translateX(${-page * stride + dir * -18}px)` }, {}], {
+      duration: 260,
+      easing: 'cubic-bezier(.2,.8,.2,1)',
+    });
+  };
+
+  const sip = () => {
+    if (turnPage()) toast('cup’s empty! tap your drink for a refill', '🫗');
   };
 
   const next = useCallback(() => {
     if (!book) return;
     setPop(null);
-    if (page < pageCount - 1) {
-      setPage(page + 1);
-    } else if (chapter < book.chapters.length - 1) {
+    if (page < pageCount - 1) setPage(page + 1);
+    else if (chapter < book.chapters.length - 1) {
       pending.current = 0;
       anchor.current = 0;
       setChapter(chapter + 1);
     } else return;
     sfx.page();
-    logPage();
+    sip();
     flip(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [book, page, pageCount, chapter, logPage]);
+  }, [book, page, pageCount, chapter]);
 
   const prev = useCallback(() => {
     if (!book) return;
@@ -226,12 +224,11 @@ export function Reader({ bookId, winId }: { bookId: number; winId: string }) {
     anchor.current = 0;
     setPop(null);
     setChapter(i);
-    if (window.innerWidth <= 720) setShowToc(false);
+    setShowToc(false);
   };
 
-  // Keyboard paging when this window is on top.
   useEffect(() => {
-    if (!isTop) return;
+    if (modalOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, select')) return;
       if (['ArrowRight', 'PageDown', ' '].includes(e.key)) {
@@ -240,11 +237,15 @@ export function Reader({ bookId, winId }: { bookId: number; winId: string }) {
       } else if (['ArrowLeft', 'PageUp'].includes(e.key)) {
         e.preventDefault();
         prev();
-      } else if (e.key === 'Escape') setPop(null);
+      } else if (e.key === 'Escape') {
+        setPop(null);
+        setShowToc(false);
+        setShowSettings(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isTop, next, prev]);
+  }, [modalOpen, next, prev]);
 
   // Swipe on touch screens.
   const touch = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -266,10 +267,10 @@ export function Reader({ bookId, winId }: { bookId: number; winId: string }) {
 
   // ── Selection → highlight popover ──
   const relPoint = (r: DOMRect) => {
-    const root = rootRef.current!.getBoundingClientRect();
-    const x = Math.min(Math.max(8, r.left - root.left), root.width - 260);
-    const below = r.bottom - root.top + 8;
-    const y = below + 150 > root.height ? Math.max(8, r.top - root.top - 150) : below;
+    const root = bookRef.current!.getBoundingClientRect();
+    const x = Math.min(Math.max(8, r.left - root.left), root.width - 250);
+    const below = r.bottom - root.top + 10;
+    const y = below + 170 > root.height ? Math.max(8, r.top - root.top - 170) : below;
     return { x, y };
   };
 
@@ -307,169 +308,147 @@ export function Reader({ bookId, winId }: { bookId: number; winId: string }) {
       endOff: pop.end.off,
       text: pop.text,
     });
+    sfx.pop();
     window.getSelection()?.removeAllRanges();
     setPop(withNote ? { kind: 'note', x: pop.x, y: pop.y, hl, draft: '' } : null);
   };
 
-  // ── Render ──
-  const themeClass: ReaderTheme = prefs.theme;
   const chap = book?.chapters[chapter];
   const isLast = book ? chapter === book.chapters.length - 1 : false;
   const percent = book ? (isLast && page >= pageCount - 1 ? 1 : percentAt(book, chapter, anchorPara)) : 0;
   const minsLeft = book ? minutesLeftInChapter(book, chapter, anchorPara) : 0;
-  const goalPct = Math.min(100, Math.round((pagesToday / Math.max(1, prefs.dailyGoal)) * 100));
+  const food = foodById(order?.food);
+  const bookWidth = spread ? prefs.width * 2 + GAP + 120 : prefs.width + 120;
 
   return (
-    <>
-      <div className="toolbar">
-        <button className={`btn small ${showToc ? 'active' : ''}`} onClick={() => setShowToc((v) => !v)}>
-          ☰ Contents
+    <main className={`reader theme-${prefs.theme} font-${prefs.font}`}>
+      <header className="reader-bar">
+        <a className="icon-btn" href={href({ page: 'cafe' })} aria-label="Back to the café">
+          ←
+        </a>
+        <button className={`icon-btn ${showToc ? 'on' : ''}`} onClick={() => setShowToc((v) => !v)} aria-label="Contents" disabled={!book}>
+          ☰
         </button>
-        <div className="sep" />
-        <button className="btn small" onClick={prev} disabled={!book} aria-label="Previous page">
-          ◀ Prev
+        <div className="reader-title">
+          <b>{meta ? shortTitle(meta.title) : 'loading…'}</b>
+          <span>{chap?.title ?? (meta ? authorName(meta) : '')}</span>
+        </div>
+        <button className="icon-btn" onClick={() => setMixerOpen(true)} aria-label="Vibe mixer">
+          🎧
         </button>
-        <button className="btn small" onClick={next} disabled={!book} aria-label="Next page">
-          Next ▶
+        <button className={`icon-btn ${showSettings ? 'on' : ''}`} onClick={() => setShowSettings((v) => !v)} aria-label="Reading settings">
+          Aa
         </button>
-        <div className="sep" />
-        <select
-          value={prefs.theme}
-          onChange={(e) => setPrefs({ theme: e.target.value as ReaderTheme })}
-          aria-label="Reader theme"
-        >
-          <option value="paper">Paper</option>
-          <option value="sepia">Sepia</option>
-          <option value="crt">Green Screen</option>
-          <option value="amber">Amber Terminal</option>
-        </select>
-        <button className="btn small" onClick={() => setPrefs({ fontSize: Math.max(12, prefs.fontSize - 1) })}>
-          A−
-        </button>
-        <button className="btn small" onClick={() => setPrefs({ fontSize: Math.min(32, prefs.fontSize + 1) })}>
-          A+
-        </button>
-        <button className="btn small" onClick={() => openers.display()}>
-          Display…
-        </button>
-        <div className="sep" />
-        <button className="btn small" onClick={() => openers.marginalia()}>
-          ✎ Marginalia
-        </button>
-        {meta && (
-          <button className="btn small" onClick={() => openers.detail(bookId, shortTitle(meta.title))}>
-            Due slip
-          </button>
-        )}
-      </div>
+      </header>
 
-      <div className="window-body">
-        <div
-          ref={rootRef}
-          className={`reader ${themeClass} font-${prefs.font}`}
-          style={
-            {
-              '--r-size': `${prefs.fontSize}px`,
-              '--r-lh': prefs.lineHeight,
-              '--r-margin': `${prefs.margin}px`,
-            } as React.CSSProperties
-          }
-        >
-          {showToc && book && (
-            <nav className="toc" aria-label="Table of contents">
-              <div className="scroll sunken">
-                <ul>
-                  {book.chapters.map((c, i) => (
-                    <li key={i}>
-                      <button className={i === chapter ? 'on' : ''} onClick={() => goChapter(i)} title={c.title}>
-                        <span>{c.title}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </nav>
-          )}
+      {showSettings && <ReaderSettings onClose={() => setShowSettings(false)} />}
 
-          <div className="page-frame">
-            {error ? (
-              <div className="empty" style={{ margin: 'auto' }}>
-                <p>
-                  <b>This book could not be retrieved from the stacks.</b>
-                </p>
-                <p>{error}</p>
-                <button className="btn" onClick={() => setAttempt((a) => a + 1)}>
-                  Retry
-                </button>
-              </div>
-            ) : !book || !chap ? (
-              <div className="hourglass" style={{ margin: 'auto' }}>
-                <span className="spinner" /> Fetching from the stacks…
-              </div>
-            ) : (
-              <>
-                <div className="running-head">
-                  <span>{meta ? authorName(meta) : ''}</span>
-                  <span>{chap.title}</span>
-                </div>
+      {showToc && book && (
+        <>
+          <div className="drawer-scrim" onClick={() => setShowToc(false)} />
+          <nav className="toc" aria-label="Table of contents">
+            <p className="eyebrow">contents</p>
+            <ul>
+              {book.chapters.map((c, i) => (
+                <li key={i}>
+                  <button className={i === chapter ? 'on' : ''} onClick={() => goChapter(i)}>
+                    <span className="toc-n">{String(i + 1).padStart(2, '0')}</span>
+                    <span className="toc-t">{c.title}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </>
+      )}
+
+      <div className="stage">
+        <div className="book" ref={bookRef} style={{ maxWidth: bookWidth }}>
+          {error ? (
+            <div className="book-msg">
+              <span className="big-emoji">🫖</span>
+              <p>couldn’t get this one off the shelf.</p>
+              <p className="muted small">{error}</p>
+              <button className="btn" onClick={() => setAttempt((a) => a + 1)}>
+                try again
+              </button>
+            </div>
+          ) : !book || !chap ? (
+            <div className="book-msg">
+              <div className="pour" aria-hidden />
+              <p>brewing your book…</p>
+            </div>
+          ) : (
+            <>
+              <div className="page-viewport" ref={viewportRef} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
                 <div
-                  className="page-viewport"
-                  ref={viewportRef}
-                  onTouchStart={onTouchStart}
-                  onTouchEnd={onTouchEnd}
+                  ref={colsRef}
+                  className="page-columns"
+                  onMouseUp={onMouseUp}
+                  onClick={onColumnsClick}
+                  style={{
+                    width: size.w || '100%',
+                    columnCount: cols,
+                    columnGap: GAP,
+                    transform: `translateX(${-page * stride}px)`,
+                    ['--r-size' as string]: `${prefs.fontSize}px`,
+                    ['--r-lh' as string]: prefs.lineHeight,
+                  }}
                 >
-                  <button className="page-nav prev" onClick={prev} tabIndex={-1} aria-hidden>
-                    ‹
-                  </button>
-                  <div
-                    ref={colsRef}
-                    className="page-columns"
-                    onMouseUp={onMouseUp}
-                    onClick={onColumnsClick}
-                    style={{
-                      width: size.w || '100%',
-                      columnCount: cols,
-                      columnGap: GAP,
-                      transform: `translateX(${-page * stride}px)`,
-                    }}
-                  >
-                    <h2 className={chapter === 0 && /^(Front Matter|Full Text|Part 1)$/.test(chap.title) ? 'plain' : undefined}>
-                      {chap.title}
-                    </h2>
-                    {chap.paragraphs.map((p, i) => (
-                      <Paragraph key={`${chapter}-${i}`} text={p} index={i} highlights={chapterHighlights} />
-                    ))}
-                    <div className="chapter-end">{isLast ? '~ THE END ~' : '* * *'}</div>
-                  </div>
-                  <button className="page-nav next" onClick={next} tabIndex={-1} aria-hidden>
-                    ›
-                  </button>
+                  <h2 className={chapter === 0 && /^(Front Matter|Full Text|Part 1)$/.test(chap.title) ? 'plain' : undefined}>
+                    {!/^(chapter|part|book|stave|letter|act|volume|section)\b/i.test(chap.title) && <small>chapter {chapter + 1}</small>}
+                    {chap.title}
+                  </h2>
+                  {chap.paragraphs.map((p, i) => (
+                    <Paragraph key={`${chapter}-${i}`} text={p} index={i} highlights={chapterHighlights} />
+                  ))}
+                  <div className="chapter-end">{isLast ? '♡ the end ♡' : '☕'}</div>
                 </div>
-                <div className="folio">
-                  — {page + 1} / {pageCount} —
-                </div>
-              </>
-            )}
-
-            {pop && <PopoverView pop={pop} setPop={setPop} makeHighlight={makeHighlight} update={updateHighlight} remove={removeHighlight} />}
-          </div>
+              </div>
+              <button className="turn prev" onClick={prev} aria-label="Previous page" disabled={chapter === 0 && page === 0}>
+                ‹
+              </button>
+              <button className="turn next" onClick={next} aria-label="Next page" disabled={isLast && page >= pageCount - 1}>
+                ›
+              </button>
+            </>
+          )}
+          {pop && (
+            <PopoverView
+              pop={pop}
+              setPop={setPop}
+              makeHighlight={makeHighlight}
+              update={updateHighlight}
+              remove={removeHighlight}
+              define={(w) => {
+                setDefine(w);
+                setPop(null);
+              }}
+            />
+          )}
         </div>
       </div>
 
-      <div className="statusbar">
-        <div className="grow">
-          {book ? `Ch. ${chapter + 1}/${book.chapters.length} · Page ${page + 1} of ${pageCount}` : 'Loading…'}
-        </div>
-        <div className="hide-narrow">{book ? `~${minsLeft} min left in chapter` : ''}</div>
-        <div>{Math.round(percent * 100)}% of book</div>
-        <div className="goal-meter hide-narrow" title={`${pagesToday} of ${prefs.dailyGoal} pages today`}>
-          Goal
-          <div className="progress">
-            <div style={{ width: `${goalPct}%` }} />
+      <footer className="table">
+        <button className="table-cup" onClick={() => setOrderOpen(true)} aria-label={order ? 'Your drink, tap for a refill' : 'Order a drink'}>
+          {order ? <Cup drink={order.drink} level={order.level} size={58} /> : <span className="empty-coaster">+ ☕</span>}
+          {food && <span className="table-food">{food.emoji}</span>}
+        </button>
+        <div className="table-progress">
+          <div className="bar">
+            <i style={{ width: `${percent * 100}%` }} />
+          </div>
+          <div className="table-meta">
+            <span>
+              page {page + 1}/{pageCount} · ch {chapter + 1}
+              {book ? `/${book.chapters.length}` : ''}
+            </span>
+            <span>{minsLeft} min left in chapter</span>
+            <span>{Math.round(percent * 100)}%</span>
           </div>
         </div>
-      </div>
-    </>
+      </footer>
+    </main>
   );
 }
 
@@ -479,36 +458,33 @@ function PopoverView({
   makeHighlight,
   update,
   remove,
+  define,
 }: {
   pop: Popover;
   setPop: (p: Popover | null) => void;
   makeHighlight: (withNote: boolean) => void;
   update: (id: string, patch: Partial<Highlight>) => void;
   remove: (id: string) => void;
+  define: (w: string) => void;
 }) {
   const style = { left: pop.x, top: pop.y };
   if (pop.kind === 'note') {
     return (
-      <div className="popover" style={style} onMouseUp={(e) => e.stopPropagation()}>
-        <div style={{ padding: '4px 4px 6px' }}>Note in the margin:</div>
-        <textarea
-          autoFocus
-          value={pop.draft}
-          onChange={(e) => setPop({ ...pop, draft: e.target.value })}
-          placeholder="Scribble something…"
-        />
-        <div className="dialog-actions" style={{ marginTop: 6 }}>
+      <div className="popover note-pop" style={style} onMouseUp={(e) => e.stopPropagation()}>
+        <p className="eyebrow">margin note</p>
+        <textarea autoFocus value={pop.draft} onChange={(e) => setPop({ ...pop, draft: e.target.value })} placeholder="this line ate…" />
+        <div className="pop-actions">
+          <button className="btn ghost small" onClick={() => setPop(null)}>
+            cancel
+          </button>
           <button
-            className="btn small default"
+            className="btn primary small"
             onClick={() => {
               update(pop.hl.id, { note: pop.draft.trim() || undefined });
               setPop(null);
             }}
           >
-            OK
-          </button>
-          <button className="btn small" onClick={() => setPop(null)}>
-            Cancel
+            save
           </button>
         </div>
       </div>
@@ -517,11 +493,9 @@ function PopoverView({
   if (pop.kind === 'highlight') {
     return (
       <div className="popover" style={style}>
-        {pop.hl.note && (
-          <div style={{ padding: '4px 8px', maxWidth: 260, fontStyle: 'italic' }}>“{pop.hl.note}”</div>
-        )}
+        {pop.hl.note && <p className="pop-note">✎ {pop.hl.note}</p>}
         <button onClick={() => setPop({ kind: 'note', x: pop.x, y: pop.y, hl: pop.hl, draft: pop.hl.note ?? '' })}>
-          ✎ {pop.hl.note ? 'Edit note' : 'Add note'}
+          ✎ {pop.hl.note ? 'edit note' : 'add a note'}
         </button>
         <button
           onClick={() => {
@@ -529,9 +503,8 @@ function PopoverView({
             setPop(null);
           }}
         >
-          ✕ Erase highlight
+          ✕ remove highlight
         </button>
-        <button onClick={() => setPop(null)}>Close</button>
       </div>
     );
   }
@@ -539,26 +512,17 @@ function PopoverView({
   return (
     <div className="popover" style={style} onMouseUp={(e) => e.stopPropagation()}>
       <button onClick={() => makeHighlight(false)}>
-        <span style={{ background: '#ffe600', width: 12, height: 12, display: 'inline-block' }} /> Highlight
+        <span className="hl-dot" /> highlight
       </button>
-      <button onClick={() => makeHighlight(true)}>✎ Highlight + note…</button>
-      {single && (
-        <button
-          onClick={() => {
-            openers.define(pop.text.toLowerCase());
-            setPop(null);
-          }}
-        >
-          📕 Look up “{pop.text}”
-        </button>
-      )}
+      <button onClick={() => makeHighlight(true)}>✎ highlight + note</button>
+      {single && <button onClick={() => define(pop.text.toLowerCase())}>📖 define “{pop.text}”</button>}
       <button
         onClick={() => {
           navigator.clipboard?.writeText(pop.text).catch(() => undefined);
           setPop(null);
         }}
       >
-        ⎘ Copy
+        ⧉ copy
       </button>
     </div>
   );

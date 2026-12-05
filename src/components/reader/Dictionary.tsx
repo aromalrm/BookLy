@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useUi } from '../../lib/ui';
+import { Modal } from '../Modal';
 
 interface Entry {
   word: string;
@@ -7,6 +9,7 @@ interface Entry {
 }
 
 export function Dictionary({ word }: { word: string }) {
+  const setDefine = useUi((s) => s.setDefine);
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -16,48 +19,45 @@ export function Dictionary({ word }: { word: string }) {
     setError(null);
     fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`)
       .then(async (r) => {
-        if (!r.ok) throw new Error(r.status === 404 ? `No entry for “${word}” in this dictionary.` : 'Dictionary unavailable.');
+        if (!r.ok) throw new Error(r.status === 404 ? `no entry for “${word}”, it might be a little too vintage.` : 'dictionary is on a break.');
         return r.json();
       })
       .then((d) => !cancelled && setEntries(d))
-      .catch((e) => !cancelled && setError(e.message === 'Failed to fetch' ? 'Dictionary unavailable.' : e.message));
+      .catch((e) => !cancelled && setError(e.message === 'Failed to fetch' ? 'dictionary is on a break.' : e.message));
     return () => {
       cancelled = true;
     };
   }, [word]);
 
   return (
-    <div className="window-body">
-      <div className="scroll sunken" style={{ padding: 12, userSelect: 'text' }}>
-        {error ? (
-          <p>{error}</p>
-        ) : !entries ? (
-          <div className="hourglass">
-            <span className="spinner" /> Consulting the dictionary…
+    <Modal onClose={() => setDefine(null)} label={`Definition of ${word}`} className="define-sheet">
+      <p className="eyebrow">word nerd</p>
+      {error ? (
+        <p>{error}</p>
+      ) : !entries ? (
+        <p className="loading">flipping through the dictionary…</p>
+      ) : (
+        entries.slice(0, 1).map((e, i) => (
+          <div key={i}>
+            <h2>
+              {e.word} <span className="muted phon">{e.phonetic}</span>
+            </h2>
+            {e.meanings.slice(0, 3).map((m, j) => (
+              <div key={j} className="def">
+                <span className="tag">{m.partOfSpeech}</span>
+                <ol>
+                  {m.definitions.slice(0, 3).map((d, k) => (
+                    <li key={k}>
+                      {d.definition}
+                      {d.example && <em> “{d.example}”</em>}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ))}
           </div>
-        ) : (
-          entries.slice(0, 2).map((e, i) => (
-            <div key={i}>
-              <p className="def-word">
-                {e.word} <span className="def-phon">{e.phonetic}</span>
-              </p>
-              {e.meanings.slice(0, 3).map((m, j) => (
-                <div key={j}>
-                  <div className="def-pos">{m.partOfSpeech}</div>
-                  <ol className="def-list">
-                    {m.definitions.slice(0, 3).map((d, k) => (
-                      <li key={k}>
-                        {d.definition}
-                        {d.example && <em> — “{d.example}”</em>}
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              ))}
-            </div>
-          ))
-        )}
-      </div>
-    </div>
+        ))
+      )}
+    </Modal>
   );
 }

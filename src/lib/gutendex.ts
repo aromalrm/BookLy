@@ -99,17 +99,18 @@ export function shortTitle(title: string): string {
 
 export const STAFF_PICKS = [1342, 11, 84, 1661, 2701, 98, 174, 345, 1952, 46, 64317, 2554];
 
-export const TOPICS: { label: string; topic: string }[] = [
-  { label: 'Fiction', topic: 'fiction' },
-  { label: 'Mystery', topic: 'detective' },
-  { label: 'Sci-Fi', topic: 'science fiction' },
-  { label: 'Horror', topic: 'horror' },
-  { label: 'Romance', topic: 'love stories' },
-  { label: 'Adventure', topic: 'adventure' },
-  { label: 'Poetry', topic: 'poetry' },
-  { label: 'Drama', topic: 'drama' },
-  { label: 'Philosophy', topic: 'philosophy' },
-  { label: 'History', topic: 'history' },
-  { label: 'Children', topic: 'children' },
-  { label: 'Fairy Tales', topic: 'fairy tales' },
+/** Vibe-first browsing, mapped onto Gutenberg subjects. */
+export const VIBES: { id: string; label: string; emoji: string; topic: string }[] = [
+  { id: 'cozy-mystery', label: 'cozy mystery', emoji: '🔍', topic: 'detective' },
+  { id: 'romance', label: 'yearning & longing', emoji: '💌', topic: 'love stories' },
+  { id: 'dark-academia', label: 'dark academia', emoji: '🕯️', topic: 'gothic' },
+  { id: 'spooky', label: 'spooky season', emoji: '👻', topic: 'horror' },
+  { id: 'scifi', label: 'sci-fi brain', emoji: '🪐', topic: 'science fiction' },
+  { id: 'adventure', label: 'side quest', emoji: '🗺️', topic: 'adventure' },
+  { id: 'fairy', label: 'fairytale core', emoji: '🧚', topic: 'fairy tales' },
+  { id: 'poetry', label: 'poetry for ur feels', emoji: '🌙', topic: 'poetry' },
+  { id: 'philosophy', label: 'big thoughts', emoji: '🧠', topic: 'philosophy' },
+  { id: 'comfort', label: 'comfort classics', emoji: '🧸', topic: 'children' },
+  { id: 'drama', label: 'theatre kid', emoji: '🎭', topic: 'drama' },
+  { id: 'history', label: 'history nerd', emoji: '🏛️', topic: 'history' },
 ];

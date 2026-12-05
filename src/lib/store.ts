@@ -1,18 +1,17 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Book } from './gutendex';
+import type { DrinkId, FoodId } from './menu';
 
-export type Shelf = 'reading' | 'want' | 'returned';
-export type ReaderTheme = 'paper' | 'sepia' | 'crt' | 'amber';
-export type ReaderFont = 'serif' | 'typewriter' | 'pixel';
+export type Shelf = 'reading' | 'tbr' | 'finished';
+export type ReaderTheme = 'latte' | 'matcha' | 'blush' | 'midnight';
+export type ReaderFont = 'book' | 'serif' | 'sans';
+export type TimeOfDay = 'morning' | 'day' | 'golden' | 'night';
+export type PetColor = 'ginger' | 'black' | 'grey' | 'cream' | 'calico';
+export type PetFit = 'none' | 'bow' | 'beanie' | 'flowers' | 'headphones';
+export type Channel = 'lofi' | 'rain' | 'cafe' | 'crackle';
 
 export type BookMeta = Pick<Book, 'id' | 'title' | 'authors' | 'subjects' | 'formats' | 'download_count' | 'languages' | 'bookshelves'>;
-
-export interface Loan {
-  borrowedAt: number;
-  dueAt: number;
-  renewals: number;
-}
 
 export interface Progress {
   chapter: number;
@@ -40,51 +39,64 @@ export interface Prefs {
   font: ReaderFont;
   fontSize: number;
   lineHeight: number;
-  margin: number;
-  scanlines: boolean;
-  sounds: boolean;
+  width: number;
   dailyGoal: number;
+  timeOfDay: TimeOfDay | 'auto';
+  sfx: boolean;
 }
 
-export interface Member {
-  number: string;
+export interface Pet {
   name: string;
-  since: number;
+  color: PetColor;
+  fit: PetFit;
+  visible: boolean;
 }
 
-export const LOAN_DAYS = 21;
-export const RENEW_DAYS = 14;
-const DAY = 86_400_000;
+export interface Order {
+  drink: DrinkId;
+  food?: FoodId;
+  /** 1 = full cup, 0 = empty. A sip is taken on every page turn. */
+  level: number;
+  orderedAt: number;
+}
+
+/** Pages turned per sip: 1 / SIP ≈ pages per drink. */
+export const SIP = 0.025;
+
+/** Fits unlocked by collecting loyalty stamps. */
+export const FIT_UNLOCKS: Record<PetFit, number> = { none: 0, bow: 1, headphones: 3, beanie: 6, flowers: 10 };
 
 export const todayKey = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-const newMemberNumber = () =>
-  `${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(100000 + Math.random() * 900000)}`;
-
 interface LibraryState {
-  member: Member;
+  name: string;
   books: Record<number, BookMeta>;
   shelves: Record<number, Shelf>;
-  loans: Record<number, Loan>;
   progress: Record<number, Progress>;
   highlights: Highlight[];
   pagesByDay: Record<string, number>;
   prefs: Prefs;
+  pet: Pet;
+  order: Order | null;
+  drinksFinished: number;
+  volumes: Record<Channel, number>;
 
+  setName: (name: string) => void;
   remember: (b: BookMeta) => void;
-  borrow: (b: BookMeta) => void;
-  renew: (id: number) => void;
-  returnBook: (id: number) => void;
-  wantToRead: (b: BookMeta) => void;
-  removeFromShelf: (id: number) => void;
+  shelve: (b: BookMeta, shelf: Shelf) => void;
+  unshelve: (id: number) => void;
   saveProgress: (id: number, p: Omit<Progress, 'updatedAt'>) => void;
-  logPage: () => void;
+  /** Log a page turn; returns true when this page emptied the cup. */
+  turnPage: () => boolean;
   addHighlight: (h: Omit<Highlight, 'id' | 'createdAt'>) => Highlight;
   updateHighlight: (id: string, patch: Partial<Highlight>) => void;
   removeHighlight: (id: string) => void;
   setPrefs: (p: Partial<Prefs>) => void;
-  setMemberName: (name: string) => void;
+  setPet: (p: Partial<Pet>) => void;
+  placeOrder: (drink: DrinkId, food?: FoodId) => void;
+  clearOrder: () => void;
+  setVolume: (c: Channel, v: number) => void;
 }
 
 const slim = (b: BookMeta): BookMeta => ({
@@ -103,77 +115,64 @@ const slim = (b: BookMeta): BookMeta => ({
 export const useLibrary = create<LibraryState>()(
   persist(
     (set, get) => ({
-      member: { number: newMemberNumber(), name: '', since: Date.now() },
+      name: '',
       books: {},
       shelves: {},
-      loans: {},
       progress: {},
       highlights: [],
       pagesByDay: {},
       prefs: {
-        theme: 'paper',
-        font: 'serif',
-        fontSize: 18,
-        lineHeight: 1.6,
-        margin: 48,
-        scanlines: false,
-        sounds: false,
-        dailyGoal: 20,
+        theme: 'latte',
+        font: 'book',
+        fontSize: 19,
+        lineHeight: 1.7,
+        width: 680,
+        dailyGoal: 10,
+        timeOfDay: 'auto',
+        sfx: true,
       },
+      pet: { name: 'Mochi', color: 'ginger', fit: 'none', visible: true },
+      order: null,
+      drinksFinished: 0,
+      volumes: { lofi: 0.6, rain: 0.35, cafe: 0.2, crackle: 0.25 },
 
+      setName: (name) => set({ name }),
       remember: (b) => set((s) => ({ books: { ...s.books, [b.id]: slim(b) } })),
-
-      borrow: (b) =>
-        set((s) => {
-          const now = Date.now();
-          const existing = s.loans[b.id];
-          return {
-            books: { ...s.books, [b.id]: slim(b) },
-            shelves: { ...s.shelves, [b.id]: 'reading' },
-            loans: existing
-              ? s.loans
-              : { ...s.loans, [b.id]: { borrowedAt: now, dueAt: now + LOAN_DAYS * DAY, renewals: 0 } },
-          };
-        }),
-
-      renew: (id) =>
-        set((s) => {
-          const l = s.loans[id];
-          if (!l) return {};
-          const base = Math.max(l.dueAt, Date.now());
-          return { loans: { ...s.loans, [id]: { ...l, dueAt: base + RENEW_DAYS * DAY, renewals: l.renewals + 1 } } };
-        }),
-
-      returnBook: (id) =>
-        set((s) => {
-          const loans = { ...s.loans };
-          delete loans[id];
-          return { loans, shelves: { ...s.shelves, [id]: 'returned' } };
-        }),
-
-      wantToRead: (b) =>
-        set((s) => ({
-          books: { ...s.books, [b.id]: slim(b) },
-          shelves: s.shelves[b.id] === 'reading' ? s.shelves : { ...s.shelves, [b.id]: 'want' },
-        })),
-
-      removeFromShelf: (id) =>
+      shelve: (b, shelf) =>
+        set((s) => ({ books: { ...s.books, [b.id]: slim(b) }, shelves: { ...s.shelves, [b.id]: shelf } })),
+      unshelve: (id) =>
         set((s) => {
           const shelves = { ...s.shelves };
-          const loans = { ...s.loans };
           delete shelves[id];
-          delete loans[id];
-          return { shelves, loans };
+          return { shelves };
         }),
 
       saveProgress: (id, p) =>
-        set((s) => ({ progress: { ...s.progress, [id]: { ...p, updatedAt: Date.now() } } })),
-
-      logPage: () =>
         set((s) => {
-          const k = todayKey();
-          return { pagesByDay: { ...s.pagesByDay, [k]: (s.pagesByDay[k] ?? 0) + 1 } };
+          const shelves =
+            p.finished && s.shelves[id] !== 'finished' && !s.progress[id]?.finished
+              ? { ...s.shelves, [id]: 'finished' as Shelf }
+              : s.shelves;
+          return { progress: { ...s.progress, [id]: { ...p, updatedAt: Date.now() } }, shelves };
         }),
+
+      turnPage: () => {
+        const s = get();
+        const k = todayKey();
+        const pagesByDay = { ...s.pagesByDay, [k]: (s.pagesByDay[k] ?? 0) + 1 };
+        if (!s.order || s.order.level <= 0) {
+          set({ pagesByDay });
+          return false;
+        }
+        const level = Math.max(0, s.order.level - SIP);
+        const emptied = level === 0;
+        set({
+          pagesByDay,
+          order: { ...s.order, level },
+          drinksFinished: s.drinksFinished + (emptied ? 1 : 0),
+        });
+        return emptied;
+      },
 
       addHighlight: (h) => {
         const full: Highlight = { ...h, id: crypto.randomUUID(), createdAt: Date.now() };
@@ -185,19 +184,14 @@ export const useLibrary = create<LibraryState>()(
       removeHighlight: (id) => set((s) => ({ highlights: s.highlights.filter((h) => h.id !== id) })),
 
       setPrefs: (p) => set((s) => ({ prefs: { ...s.prefs, ...p } })),
-      setMemberName: (name) => set({ member: { ...get().member, name } }),
+      setPet: (p) => set((s) => ({ pet: { ...s.pet, ...p } })),
+      placeOrder: (drink, food) => set({ order: { drink, food, level: 1, orderedAt: Date.now() } }),
+      clearOrder: () => set({ order: null }),
+      setVolume: (c, v) => set((s) => ({ volumes: { ...s.volumes, [c]: v } })),
     }),
-    { name: 'bookly95', version: 1 },
+    { name: 'bookly-cafe', version: 1 },
   ),
 );
-
-export function isOverdue(l: Loan, now = Date.now()) {
-  return now > l.dueAt;
-}
-
-export function daysLeft(l: Loan, now = Date.now()) {
-  return Math.ceil((l.dueAt - now) / DAY);
-}
 
 /** Consecutive days (ending today or yesterday) with at least one page read. */
 export function streak(pagesByDay: Record<string, number>, now = new Date()): number {
@@ -209,4 +203,18 @@ export function streak(pagesByDay: Record<string, number>, now = new Date()): nu
     d.setDate(d.getDate() - 1);
   }
   return n;
+}
+
+/** One loyalty stamp for every day the reading goal was met. */
+export function stampCount(pagesByDay: Record<string, number>, goal: number): number {
+  return Object.values(pagesByDay).filter((p) => p >= goal).length;
+}
+
+export function currentTimeOfDay(pref: Prefs['timeOfDay'], now = new Date()): TimeOfDay {
+  if (pref !== 'auto') return pref;
+  const h = now.getHours();
+  if (h >= 5 && h < 11) return 'morning';
+  if (h >= 11 && h < 17) return 'day';
+  if (h >= 17 && h < 20) return 'golden';
+  return 'night';
 }

@@ -10,7 +10,7 @@ import {
   toParagraphs,
 } from '../src/lib/bookText';
 import { segmentParagraph } from '../src/components/reader/selection';
-import { streak } from '../src/lib/store';
+import { currentTimeOfDay, stampCount, streak } from '../src/lib/store';
 
 const raw = readFileSync(new URL('./fixtures/pg1342.txt', import.meta.url), 'utf8');
 
@@ -116,5 +116,17 @@ describe('streak', () => {
     expect(streak({ '2026-12-05': 3, '2026-12-04': 1, '2026-12-02': 9 }, now)).toBe(2);
     expect(streak({ '2026-12-04': 1, '2026-12-03': 1 }, now)).toBe(2);
     expect(streak({ '2026-12-01': 1 }, now)).toBe(0);
+  });
+});
+
+describe('loyalty stamps & time of day', () => {
+  it('awards one stamp per day the goal was hit', () => {
+    expect(stampCount({ a: 10, b: 9, c: 25 }, 10)).toBe(2);
+  });
+  it('maps the clock to a sky', () => {
+    expect(currentTimeOfDay('auto', new Date(2026, 0, 1, 8))).toBe('morning');
+    expect(currentTimeOfDay('auto', new Date(2026, 0, 1, 18))).toBe('golden');
+    expect(currentTimeOfDay('auto', new Date(2026, 0, 1, 23))).toBe('night');
+    expect(currentTimeOfDay('day', new Date(2026, 0, 1, 23))).toBe('day');
   });
 });
