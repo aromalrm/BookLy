@@ -7,8 +7,8 @@ export type Shelf = 'reading' | 'tbr' | 'finished';
 export type ReaderTheme = 'latte' | 'matcha' | 'blush' | 'midnight';
 export type ReaderFont = 'book' | 'serif' | 'sans';
 export type TimeOfDay = 'morning' | 'day' | 'golden' | 'night';
-export type PetColor = 'ginger' | 'black' | 'grey' | 'cream' | 'calico';
-export type PetFit = 'none' | 'bow' | 'beanie' | 'flowers' | 'headphones';
+export type Species = 'cat' | 'corgi' | 'bunny' | 'capybara';
+export type PetFit = 'none' | 'bow' | 'beanie' | 'flowers' | 'headphones' | 'yuzu';
 export type Channel = 'lofi' | 'rain' | 'cafe' | 'crackle';
 
 export type BookMeta = Pick<Book, 'id' | 'title' | 'authors' | 'subjects' | 'formats' | 'download_count' | 'languages' | 'bookshelves'>;
@@ -46,8 +46,10 @@ export interface Prefs {
 }
 
 export interface Pet {
+  species: Species;
+  /** Coat id, scoped to the species (see lib/pets.ts). */
+  coat: string;
   name: string;
-  color: PetColor;
   fit: PetFit;
   visible: boolean;
 }
@@ -64,7 +66,7 @@ export interface Order {
 export const SIP = 0.025;
 
 /** Fits unlocked by collecting loyalty stamps. */
-export const FIT_UNLOCKS: Record<PetFit, number> = { none: 0, bow: 1, headphones: 3, beanie: 6, flowers: 10 };
+export const FIT_UNLOCKS: Record<PetFit, number> = { none: 0, yuzu: 0, bow: 1, headphones: 3, beanie: 6, flowers: 10 };
 
 export const todayKey = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -112,6 +114,16 @@ const slim = (b: BookMeta): BookMeta => ({
   ),
 });
 
+/** v1 had a single cat with a `color`; v2 adds species and per-species coats. */
+export function migrateState(state: unknown, version: number) {
+  const s = (state ?? {}) as { pet?: Record<string, unknown> };
+  if (version < 2 && s.pet) {
+    const { color, ...rest } = s.pet;
+    s.pet = { species: 'cat', coat: (color as string) ?? 'ginger', ...rest };
+  }
+  return s as unknown as LibraryState;
+}
+
 export const useLibrary = create<LibraryState>()(
   persist(
     (set, get) => ({
@@ -131,7 +143,7 @@ export const useLibrary = create<LibraryState>()(
         timeOfDay: 'auto',
         sfx: true,
       },
-      pet: { name: 'Mochi', color: 'ginger', fit: 'none', visible: true },
+      pet: { species: 'cat', coat: 'ginger', name: 'Mochi', fit: 'none', visible: true },
       order: null,
       drinksFinished: 0,
       volumes: { lofi: 0.6, rain: 0.35, cafe: 0.2, crackle: 0.25 },
@@ -189,7 +201,7 @@ export const useLibrary = create<LibraryState>()(
       clearOrder: () => set({ order: null }),
       setVolume: (c, v) => set((s) => ({ volumes: { ...s.volumes, [c]: v } })),
     }),
-    { name: 'bookly-cafe', version: 1 },
+    { name: 'bookly-cafe', version: 2, migrate: migrateState },
   ),
 );
 

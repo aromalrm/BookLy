@@ -102,7 +102,7 @@ export function Shelves({ q, vibe }: { q?: string; vibe?: string }) {
       ) : books.length === 0 ? (
         <div className="empty-state">
           <span className="big-emoji">🐈</span>
-          <p>nothing here… the cat may have knocked it off the shelf. try another search?</p>
+          <p>nothing here… your café pet may have knocked it off the shelf. try another search?</p>
         </div>
       ) : (
         <>

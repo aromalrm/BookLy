@@ -5,14 +5,15 @@ import {
   streak,
   todayKey,
   useLibrary,
-  type PetColor,
   type PetFit,
+  type Species,
   type Shelf,
 } from '../lib/store';
 import { href } from '../lib/router';
 import { useUi } from '../lib/ui';
 import { BookGrid } from '../components/BookGrid';
 import { Pet } from '../components/Pet';
+import { SPECIES, speciesInfo } from '../lib/pets';
 
 const TABS: { id: Shelf | 'notes'; label: string }[] = [
   { id: 'reading', label: '📖 reading' },
@@ -21,20 +22,13 @@ const TABS: { id: Shelf | 'notes'; label: string }[] = [
   { id: 'notes', label: '✍️ annotations' },
 ];
 
-const COLORS: { id: PetColor; swatch: string; label: string }[] = [
-  { id: 'ginger', swatch: '#F2A65A', label: 'ginger' },
-  { id: 'black', swatch: '#3A3238', label: 'void' },
-  { id: 'grey', swatch: '#B9B4C6', label: 'grey' },
-  { id: 'cream', swatch: '#FFF3E3', label: 'cream' },
-  { id: 'calico', swatch: 'conic-gradient(#E9954E 0 33%, #3A3238 0 50%, #FFF6EC 0)', label: 'calico' },
-];
-
 const FITS: { id: PetFit; label: string }[] = [
   { id: 'none', label: 'no fit' },
   { id: 'bow', label: '🎀 bow' },
   { id: 'headphones', label: '🎧 headphones' },
   { id: 'beanie', label: '🧢 beanie' },
   { id: 'flowers', label: '🌸 flower crown' },
+  { id: 'yuzu', label: '🍋 yuzu' },
 ];
 
 export function Corner({ tab = 'reading' }: { tab?: string }) {
@@ -58,6 +52,21 @@ export function Corner({ tab = 'reading' }: { tab?: string }) {
       .filter((id) => shelves[id] === s && books[id])
       .map((id) => books[id]);
 
+  const info = speciesInfo(pet.species);
+  const fits = FITS.filter((f) => f.id !== 'yuzu' || pet.species === 'capybara');
+
+  const adopt = (species: Species) => {
+    if (species === pet.species) return;
+    const next = speciesInfo(species);
+    setPet({
+      species,
+      coat: next.coats[0].id,
+      // Keep a custom name; swap only the old species' default.
+      name: pet.name === info.defaultName ? next.defaultName : pet.name,
+      fit: pet.fit === 'yuzu' && species !== 'capybara' ? 'none' : pet.fit,
+    });
+  };
+
   const notesText = () =>
     highlights
       .map((h) => {
@@ -70,7 +79,7 @@ export function Corner({ tab = 'reading' }: { tab?: string }) {
     <main className="page corner">
       <section className="profile card">
         <div className="profile-pet">
-          <Pet color={pet.color} fit={pet.fit} mode="sit" size={130} />
+          <Pet species={pet.species} coat={pet.coat} fit={pet.fit} mode="sit" size={130} />
         </div>
         <div className="profile-info">
           <p className="eyebrow">my corner</p>
@@ -140,33 +149,48 @@ export function Corner({ tab = 'reading' }: { tab?: string }) {
 
       <section className="card pet-card">
         <div className="section-head">
-          <h2>dress up {pet.name}</h2>
+          <h2>adopt & dress up {pet.name}</h2>
           <label className="check">
             <input type="checkbox" checked={pet.visible} onChange={(e) => setPet({ visible: e.target.checked })} />
             show {pet.name} around the café
           </label>
         </div>
+        <div className="adopt" role="radiogroup" aria-label="Choose your café pet">
+          {SPECIES.map((sp) => (
+            <button
+              key={sp.id}
+              role="radio"
+              aria-checked={pet.species === sp.id}
+              className={`adopt-card ${pet.species === sp.id ? 'on' : ''}`}
+              onClick={() => adopt(sp.id)}
+            >
+              <Pet species={sp.id} coat={pet.species === sp.id ? pet.coat : sp.coats[0].id} fit="none" mode="sit" size={84} />
+              <b>{sp.label}</b>
+              <span>{sp.blurb}</span>
+            </button>
+          ))}
+        </div>
         <div className="pet-row">
           <div className="pet-preview">
-            <Pet color={pet.color} fit={pet.fit} mode="happy" size={160} />
+            <Pet species={pet.species} coat={pet.coat} fit={pet.fit} mode="happy" size={160} />
           </div>
           <div className="pet-controls">
             <label className="field">
               <span>name</span>
-              <input value={pet.name} onChange={(e) => setPet({ name: e.target.value || 'Mochi' })} maxLength={16} />
+              <input value={pet.name} onChange={(e) => setPet({ name: e.target.value || info.defaultName })} maxLength={16} />
             </label>
             <div className="field">
               <span>coat</span>
               <div className="swatches">
-                {COLORS.map((c) => (
-                  <button key={c.id} className={`swatch ${pet.color === c.id ? 'on' : ''}`} style={{ background: c.swatch }} onClick={() => setPet({ color: c.id })} title={c.label} aria-label={c.label} />
+                {info.coats.map((c) => (
+                  <button key={c.id} className={`swatch ${pet.coat === c.id ? 'on' : ''}`} style={{ background: c.swatch }} onClick={() => setPet({ coat: c.id })} title={c.label} aria-label={c.label} />
                 ))}
               </div>
             </div>
             <div className="field">
               <span>fit</span>
               <div className="chips">
-                {FITS.map((f) => {
+                {fits.map((f) => {
                   const need = FIT_UNLOCKS[f.id];
                   const locked = stamps < need;
                   return (

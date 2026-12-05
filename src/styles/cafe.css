@@ -1160,6 +1160,40 @@ h3 {
   color: var(--muted);
   font-weight: 700;
 }
+.adopt {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 4px 0 22px;
+}
+.adopt-card {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 10px 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.adopt-card:hover {
+  transform: translateY(-2px);
+}
+.adopt-card.on {
+  border-color: var(--berry);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--berry) 25%, transparent);
+}
+.adopt-card b {
+  font-size: 15px;
+}
+.adopt-card span {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
 .pet-row {
   display: flex;
   gap: 28px;
@@ -1624,7 +1658,8 @@ input[type='range']::-moz-range-thumb {
   animation: wag 1.6s ease-in-out infinite;
 }
 .pet-svg .eyes {
-  transform-origin: 94px 37px;
+  transform-box: fill-box;
+  transform-origin: center;
   animation: blink 4.5s infinite;
 }
 .pet-svg.walk .leg {
@@ -1663,6 +1698,77 @@ input[type='range']::-moz-range-thumb {
 }
 .pet-svg .zzz text:nth-child(2) {
   animation-delay: 1.5s;
+}
+/* corgi: butt wiggle on the walk */
+.pet-svg.corgi.walk .rump {
+  transform-origin: 80px 60px;
+  animation: wiggle 0.25s ease-in-out infinite alternate;
+}
+.pet-svg.corgi .tail {
+  animation-duration: 0.5s;
+}
+/* bunny: hops instead of walking; twitchy nose and ears */
+.pet-svg.bunny.walk .bob {
+  animation: bunhop 0.5s ease-in-out infinite;
+}
+.pet-svg.bunny .nose {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sniff 1.2s ease-in-out infinite;
+}
+.pet-svg.bunny .ears {
+  animation: earflick 6s ease-in-out infinite;
+}
+.pet-svg.bunny .tail {
+  animation: none;
+}
+/* capybara: unbothered. slow everything */
+.pet-svg.capybara.walk .leg {
+  animation-duration: 0.9s;
+}
+.pet-svg.capybara.walk .leg.l1 {
+  animation-delay: -0.45s;
+}
+.pet-svg.capybara.walk .bob {
+  animation-duration: 0.45s;
+}
+.pet-svg.capybara .breathe {
+  animation-duration: 4.5s;
+}
+@keyframes wiggle {
+  from {
+    transform: rotate(-3deg);
+  }
+  to {
+    transform: rotate(3deg);
+  }
+}
+@keyframes bunhop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1.04, 0.96);
+  }
+  45% {
+    transform: translateY(-13px) scale(0.97, 1.04);
+  }
+}
+@keyframes sniff {
+  50% {
+    transform: scale(1.25, 0.85);
+  }
+}
+@keyframes earflick {
+  0%,
+  88%,
+  100% {
+    transform: rotate(0);
+  }
+  92% {
+    transform: rotate(-6deg);
+  }
+  96% {
+    transform: rotate(4deg);
+  }
 }
 @keyframes wag {
   50% {

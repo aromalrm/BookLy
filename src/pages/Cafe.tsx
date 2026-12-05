@@ -1,3 +1,4 @@
+import { speciesInfo } from '../lib/pets';
 import { useEffect, useState } from 'react';
 import { authorName, searchBooks, shortTitle, STAFF_PICKS, VIBES, type Book } from '../lib/gutendex';
 import { currentTimeOfDay, stampCount, streak, todayKey, useLibrary } from '../lib/store';
@@ -59,7 +60,7 @@ export function Cafe() {
             <em>the books are free</em> and the coffee is virtual.
           </h1>
           <p className="lede">
-            70,000+ classics, a cozy corner, a cat with opinions. grab a drink, put on the vibes, read a chapter (or six).
+            70,000+ classics, a cozy corner, a café pet with opinions. grab a drink, put on the vibes, read a chapter (or six).
           </p>
           <div className="hero-ctas">
             <a className="btn primary" href={href({ page: 'shelves' })}>
@@ -174,7 +175,7 @@ export function Cafe() {
 
       <footer className="foot">
         books from <a href="https://www.gutenberg.org" target="_blank" rel="noreferrer">Project Gutenberg</a> · made with ☕ and
-        a cat named {useLibrary.getState().pet.name}
+        a {speciesInfo(useLibrary.getState().pet.species).label} named {useLibrary.getState().pet.name}
         <button className="link" onClick={() => openBook(1342)}>
           · start with a classic
         </button>

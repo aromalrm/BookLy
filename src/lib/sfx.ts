@@ -50,6 +50,21 @@ export const sfx = {
   purr: () => {
     for (let i = 0; i < 6; i++) blip(48, 90, 'sawtooth', 0.025, 44, i * 0.11);
   },
+  /** Corgi: two short, rough barks. */
+  bork: () => {
+    blip(330, 110, 'square', 0.03, 220);
+    blip(360, 120, 'square', 0.03, 240, 0.16);
+  },
+  /** Bunny: a tiny high squeak. */
+  squeak: () => {
+    blip(1500, 120, 'sine', 0.04, 2100);
+    blip(1800, 90, 'sine', 0.025, 2400, 0.13);
+  },
+  /** Capybara: a low, content hum. */
+  hum: () => {
+    blip(150, 650, 'triangle', 0.05, 135);
+    blip(225, 650, 'sine', 0.015, 200);
+  },
   ding: () => {
     blip(1318, 600, 'sine', 0.05);
     blip(1760, 700, 'sine', 0.03, undefined, 0.12);

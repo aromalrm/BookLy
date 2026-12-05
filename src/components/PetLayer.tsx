@@ -1,34 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLibrary } from '../lib/store';
 import { sfx } from '../lib/sfx';
+import { speciesInfo } from '../lib/pets';
+import type { Species } from '../lib/store';
 import { Pet, type PetMode } from './Pet';
 
-const LINES = [
-  'meow',
-  'purr~',
-  'read to me?',
-  'this chapter slaps',
-  'no thoughts, just vibes',
-  '*knocks cup off table*',
-  'is it snack o’clock',
-  'ok but who’s the main character',
-  'one more chapter. bestie.',
-  'mrrp?',
-  'i’m in my reading era',
-  '*sits on your book*',
-];
-
-const SPEED = 46; // px per second
 const PET_W = 96;
+
+const VOICE: Record<Species, () => void> = {
+  cat: () => (Math.random() < 0.5 ? sfx.meow() : sfx.purr()),
+  corgi: () => sfx.bork(),
+  bunny: () => sfx.squeak(),
+  capybara: () => sfx.hum(),
+};
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * The café cat roams the bottom of the screen: it walks, sits, stretches and naps.
- * Tap it for purrs, hearts and the occasional hot take.
+ * The café pet roams the bottom of the screen: it walks (or hops), sits, stretches and naps.
+ * Each species has its own pace, nap habits, voice and hot takes. Tap it for hearts.
  */
 export function PetLayer({ sleepy = false, reserveRight = 0 }: { sleepy?: boolean; reserveRight?: number }) {
   const pet = useLibrary((s) => s.pet);
+  const info = speciesInfo(pet.species);
   const [x, setX] = useState(() => Math.max(20, window.innerWidth * 0.62));
   const [dir, setDir] = useState<1 | -1>(-1);
   const [mode, setMode] = useState<PetMode>('sit');
@@ -42,7 +36,7 @@ export function PetLayer({ sleepy = false, reserveRight = 0 }: { sleepy?: boolea
   const next = useCallback(() => {
     clearTimeout(timer.current);
     const r = Math.random();
-    const napChance = sleepy ? 0.45 : 0.18;
+    const napChance = Math.min(0.6, info.napChance + (sleepy ? 0.27 : 0));
     if (reduced()) {
       setMode(r < 0.5 ? 'sit' : 'sleep');
       timer.current = window.setTimeout(next, 12000);
@@ -69,21 +63,21 @@ export function PetLayer({ sleepy = false, reserveRight = 0 }: { sleepy?: boolea
         timer.current = window.setTimeout(next, 500);
         return;
       }
-      const d = dist / SPEED;
+      const d = dist / info.speed;
       setDir(target > xRef.current ? 1 : -1);
       setMode('walk');
       setDur(d);
       setX(target);
       timer.current = window.setTimeout(next, d * 1000 + 100);
     }
-  }, [sleepy, reserveRight]);
+  }, [sleepy, reserveRight, info]);
 
   useEffect(() => {
     timer.current = window.setTimeout(next, 1800);
     return () => clearTimeout(timer.current);
   }, [next]);
 
-  // Keep the cat on screen when the window shrinks.
+  // Keep the pet on screen when the window shrinks.
   useEffect(() => {
     const on = () => setX((v) => Math.min(v, window.innerWidth - PET_W - 12));
     window.addEventListener('resize', on);
@@ -101,10 +95,9 @@ export function PetLayer({ sleepy = false, reserveRight = 0 }: { sleepy?: boolea
     }
     const wasAsleep = mode === 'sleep';
     setMode('happy');
-    setBubble(wasAsleep ? '*yawns* …hi' : LINES[Math.floor(Math.random() * LINES.length)]);
+    setBubble(wasAsleep ? '*yawns* …hi' : info.lines[Math.floor(Math.random() * info.lines.length)]);
     setHearts((h) => [...h.slice(-4), Date.now()]);
-    if (Math.random() < 0.5) sfx.meow();
-    else sfx.purr();
+    VOICE[pet.species]();
     timer.current = window.setTimeout(() => {
       setBubble(null);
       next();
@@ -123,7 +116,7 @@ export function PetLayer({ sleepy = false, reserveRight = 0 }: { sleepy?: boolea
         title={`${pet.name} ♡`}
       >
         <span className="pet-flip" style={{ transform: `scaleX(${dir})` }}>
-          <Pet color={pet.color} fit={pet.fit} mode={mode} />
+          <Pet species={pet.species} coat={pet.coat} fit={pet.fit} mode={mode} />
         </span>
         {bubble && <span className="pet-bubble">{bubble}</span>}
         {hearts.map((h) => (
