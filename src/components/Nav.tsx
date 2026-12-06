@@ -1,48 +1,91 @@
-import { href, type Route } from '../lib/router';
-import { useAmbience } from '../lib/ambience';
-import { useUi } from '../lib/ui';
-import { useLibrary } from '../lib/store';
-import { Cup } from './Cup';
+import { NavLink } from 'react-router-dom';
+import { dayKey, streak } from '../lib/dates';
+import { useStore } from '../lib/store';
+import { isDue } from '../lib/srs';
+import { GoalRing } from './GoalRing';
+import { Icon, type IconName } from './Icon';
 
-const LINKS: { label: string; route: Route; page: Route['page'] }[] = [
-  { label: 'café', route: { page: 'cafe' }, page: 'cafe' },
-  { label: 'shelves', route: { page: 'shelves' }, page: 'shelves' },
-  { label: 'my corner', route: { page: 'corner' }, page: 'corner' },
+const LINKS: { to: string; label: string; icon: IconName }[] = [
+  { to: '/', label: 'For you', icon: 'home' },
+  { to: '/explore', label: 'Explore', icon: 'compass' },
+  { to: '/cards', label: 'Cards', icon: 'cards' },
+  { to: '/library', label: 'Library', icon: 'bookmark' },
+  { to: '/profile', label: 'Progress', icon: 'user' },
 ];
 
-export function Nav({ route }: { route: Route }) {
-  const playing = useAmbience((s) => s.playing);
-  const setMixerOpen = useUi((s) => s.setMixerOpen);
-  const setOrderOpen = useUi((s) => s.setOrderOpen);
-  const order = useLibrary((s) => s.order);
-
+export function Logo() {
   return (
-    <header className="nav">
-      <a className="logo" href="#/">
-        <span className="logo-mark">☕</span>
-        bookly<span className="logo-dot">.</span>café
-      </a>
-      <nav className="nav-links" aria-label="Main">
+    <span className="logo">
+      <span className="logo-mark" aria-hidden>
+        <svg viewBox="0 0 32 32" width="28" height="28">
+          <defs>
+            <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#8B7CFF" />
+              <stop offset="1" stopColor="#FF7A8A" />
+            </linearGradient>
+          </defs>
+          <rect width="32" height="32" rx="9" fill="url(#lg)" />
+          <path d="M9 9h6.5a4 4 0 0 1 0 8H9zM9 17h7.5a4 4 0 0 1 0 8H9z" fill="none" stroke="#0B0B10" strokeWidth="2.6" strokeLinejoin="round" />
+        </svg>
+      </span>
+      BookLy
+    </span>
+  );
+}
+
+function useDueCount() {
+  const cards = useStore((s) => s.cards);
+  const now = Date.now();
+  return Object.values(cards).filter((c) => isDue(c, now)).length;
+}
+
+export function Sidebar() {
+  const due = useDueCount();
+  const { secondsByDay, profile } = useStore();
+  const today = secondsByDay[dayKey()] ?? 0;
+  const goal = profile.dailyMinutes * 60;
+  return (
+    <aside className="sidebar">
+      <NavLink to="/" className="sidebar-logo" aria-label="BookLy home">
+        <Logo />
+      </NavLink>
+      <nav aria-label="Main">
         {LINKS.map((l) => (
-          <a key={l.label} href={href(l.route)} className={route.page === l.page ? 'on' : ''}>
+          <NavLink key={l.to} to={l.to} end={l.to === '/'} className="side-link">
+            <Icon name={l.icon} />
             {l.label}
-          </a>
+            {l.to === '/cards' && due > 0 && <span className="badge">{due}</span>}
+          </NavLink>
         ))}
       </nav>
-      <div className="nav-actions">
-        <button className="chip-btn" onClick={() => setOrderOpen(true)} title="Order at the counter">
-          {order ? <Cup drink={order.drink} level={order.level} size={22} steam={false} /> : '☕'}
-          <span className="hide-sm">{order ? 'your order' : 'order'}</span>
-        </button>
-        <button className={`chip-btn ${playing ? 'live' : ''}`} onClick={() => setMixerOpen(true)} title="Vibe mixer">
-          <span className={`eq ${playing ? 'on' : ''}`} aria-hidden>
-            <i />
-            <i />
-            <i />
+      <div className="side-goal card">
+        <GoalRing value={today / goal} size={52} stroke={6}>
+          <Icon name="flame" size={18} fill className={streak(secondsByDay) > 0 ? 'flame-on' : 'flame-off'} />
+        </GoalRing>
+        <div>
+          <b>{streak(secondsByDay)}-day streak</b>
+          <span className="muted small">
+            {Math.min(profile.dailyMinutes, Math.floor(today / 60))}/{profile.dailyMinutes} min today
           </span>
-          <span className="hide-sm">{playing ? 'vibing' : 'vibes'}</span>
-        </button>
+        </div>
       </div>
-    </header>
+    </aside>
+  );
+}
+
+export function TabBar() {
+  const due = useDueCount();
+  return (
+    <nav className="tabbar" aria-label="Main">
+      {LINKS.map((l) => (
+        <NavLink key={l.to} to={l.to} end={l.to === '/'} className="tab">
+          <span className="tab-icon">
+            <Icon name={l.icon} size={22} />
+            {l.to === '/cards' && due > 0 && <span className="dot" />}
+          </span>
+          {l.label}
+        </NavLink>
+      ))}
+    </nav>
   );
 }

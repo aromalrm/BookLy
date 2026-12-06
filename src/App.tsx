@@ -1,43 +1,62 @@
 import { useEffect } from 'react';
-import { useRoute } from './lib/router';
-import { useUi } from './lib/ui';
-import { currentTimeOfDay, useLibrary } from './lib/store';
-import { Nav } from './components/Nav';
-import { PetLayer } from './components/PetLayer';
-import { BookSheet } from './components/BookSheet';
-import { OrderModal } from './components/OrderModal';
-import { VibeMixer } from './components/VibeMixer';
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { MiniPlayer } from './components/MiniPlayer';
+import { Sidebar, TabBar } from './components/Nav';
 import { Toasts } from './components/Toasts';
-import { Dictionary } from './components/reader/Dictionary';
-import { Reader } from './components/reader/Reader';
-import { Cafe } from './pages/Cafe';
-import { Shelves } from './pages/Shelves';
-import { Corner } from './pages/Corner';
+import { useStore } from './lib/store';
+import { Cards } from './pages/Cards';
+import { Explore } from './pages/Explore';
+import { Home } from './pages/Home';
+import { Insights } from './pages/Insights';
+import { Library } from './pages/Library';
+import { Onboarding } from './pages/Onboarding';
+import { Profile } from './pages/Profile';
+import { Reader } from './pages/Reader';
+import { AiBook, SummaryPage } from './pages/SummaryPage';
 
-export function App() {
-  const route = useRoute();
-  const { bookSheet, orderOpen, mixerOpen, define } = useUi();
-  const timePref = useLibrary((s) => s.prefs.timeOfDay);
-  const time = currentTimeOfDay(timePref);
+/** Screens that take over the whole viewport (no sidebar or tab bar). */
+const FULL = /^\/(welcome|read|insights)/;
 
-  // Late night and golden hour dim the whole café.
+function Shell() {
+  const loc = useLocation();
+  const onboarded = useStore((s) => s.profile.onboarded);
+  const full = FULL.test(loc.pathname);
+
   useEffect(() => {
-    document.documentElement.dataset.time = time;
-  }, [time]);
+    if (!loc.pathname.startsWith('/read')) window.scrollTo(0, 0);
+  }, [loc.pathname]);
+
+  if (!onboarded && loc.pathname !== '/welcome') return <Navigate to="/welcome" replace />;
 
   return (
-    <>
-      {route.page !== 'read' && <Nav route={route} />}
-      {route.page === 'cafe' && <Cafe />}
-      {route.page === 'shelves' && <Shelves q={route.q} vibe={route.vibe} />}
-      {route.page === 'corner' && <Corner tab={route.tab} />}
-      {route.page === 'read' && <Reader key={route.id} bookId={route.id} />}
-      <PetLayer sleepy={route.page === 'read'} reserveRight={route.page === 'read' ? 580 : 0} />
-      {bookSheet !== null && <BookSheet id={bookSheet} />}
-      {orderOpen && <OrderModal />}
-      {mixerOpen && <VibeMixer />}
-      {define && <Dictionary word={define} />}
+    <div className={`app ${full ? 'full' : 'with-nav'}`}>
+      {!full && <Sidebar />}
+      <div className="app-main">
+        <Routes>
+          <Route path="/welcome" element={<Onboarding />} />
+          <Route path="/" element={<Home />} />
+          <Route path="/explore" element={<Explore />} />
+          <Route path="/book/:id" element={<SummaryPage />} />
+          <Route path="/ai/:gid" element={<AiBook />} />
+          <Route path="/read/:id" element={<Reader />} />
+          <Route path="/insights" element={<Insights />} />
+          <Route path="/cards" element={<Cards />} />
+          <Route path="/library" element={<Library />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </div>
+      {!loc.pathname.startsWith('/insights') && !loc.pathname.startsWith('/welcome') && <MiniPlayer />}
+      {!full && <TabBar />}
       <Toasts />
-    </>
+    </div>
+  );
+}
+
+export function App() {
+  return (
+    <HashRouter>
+      <Shell />
+    </HashRouter>
   );
 }

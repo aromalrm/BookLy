@@ -1,12 +1,12 @@
-import { useUi } from '../lib/ui';
+import { useToasts } from '../lib/ui';
 
 export function Toasts() {
-  const toasts = useUi((s) => s.toasts);
+  const toasts = useToasts((s) => s.toasts);
   return (
-    <div className="toasts" role="status" aria-live="polite">
+    <div className="toasts" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className="toast">
-          {t.emoji && <span className="toast-emoji">{t.emoji}</span>}
+          {t.icon && <span>{t.icon}</span>}
           {t.text}
         </div>
       ))}

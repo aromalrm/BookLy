@@ -1,232 +1,216 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Book } from './gutendex';
-import type { DrinkId, FoodId } from './menu';
+import type { CategoryId, Summary } from '../content/types';
+import { getSummary } from '../content';
+import { dayKey } from './dates';
+import { newCard, review, type Card, type Grade } from './srs';
 
-export type Shelf = 'reading' | 'tbr' | 'finished';
-export type ReaderTheme = 'latte' | 'matcha' | 'blush' | 'midnight';
-export type ReaderFont = 'book' | 'serif' | 'sans';
-export type TimeOfDay = 'morning' | 'day' | 'golden' | 'night';
-export type Species = 'cat' | 'corgi' | 'bunny' | 'capybara';
-export type PetFit = 'none' | 'bow' | 'beanie' | 'flowers' | 'headphones' | 'yuzu';
-export type Channel = 'lofi' | 'rain' | 'cafe' | 'crackle';
+export type ReadTime = 'morning' | 'commute' | 'lunch' | 'evening' | 'bedtime';
 
-export type BookMeta = Pick<Book, 'id' | 'title' | 'authors' | 'subjects' | 'formats' | 'download_count' | 'languages' | 'bookshelves'>;
+export interface Profile {
+  name: string;
+  goals: string[];
+  interests: CategoryId[];
+  /** Daily reading goal in minutes. */
+  dailyMinutes: number;
+  readTime: ReadTime;
+  onboarded: boolean;
+}
 
-export interface Progress {
-  chapter: number;
-  para: number;
-  percent: number;
+export interface ReadingState {
+  idea: number;
+  finished: boolean;
+  startedAt: number;
   updatedAt: number;
-  finished?: boolean;
+  finishedAt?: number;
+  rating?: number;
 }
 
 export interface Highlight {
   id: string;
-  bookId: number;
-  chapter: number;
-  startPara: number;
-  startOff: number;
-  endPara: number;
-  endOff: number;
+  summaryId: string;
+  ideaIndex: number;
   text: string;
-  note?: string;
   createdAt: number;
 }
 
 export interface Prefs {
-  theme: ReaderTheme;
-  font: ReaderFont;
   fontSize: number;
-  lineHeight: number;
-  width: number;
-  dailyGoal: number;
-  timeOfDay: TimeOfDay | 'auto';
-  sfx: boolean;
+  serif: boolean;
 }
 
-export interface Pet {
-  species: Species;
-  /** Coat id, scoped to the species (see lib/pets.ts). */
-  coat: string;
-  name: string;
-  fit: PetFit;
-  visible: boolean;
-}
-
-export interface Order {
-  drink: DrinkId;
-  food?: FoodId;
-  /** 1 = full cup, 0 = empty. A sip is taken on every page turn. */
-  level: number;
-  orderedAt: number;
-}
-
-/** Pages turned per sip: 1 / SIP ≈ pages per drink. */
-export const SIP = 0.025;
-
-/** Fits unlocked by collecting loyalty stamps. */
-export const FIT_UNLOCKS: Record<PetFit, number> = { none: 0, yuzu: 0, bow: 1, headphones: 3, beanie: 6, flowers: 10 };
-
-export const todayKey = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-interface LibraryState {
-  name: string;
-  books: Record<number, BookMeta>;
-  shelves: Record<number, Shelf>;
-  progress: Record<number, Progress>;
+interface State {
+  profile: Profile;
+  reading: Record<string, ReadingState>;
+  saved: string[];
   highlights: Highlight[];
-  pagesByDay: Record<string, number>;
+  cards: Record<string, Card>;
+  secondsByDay: Record<string, number>;
+  reviewsByDay: Record<string, number>;
+  insightsSeen: Record<string, string[]>;
+  liked: string[];
   prefs: Prefs;
-  pet: Pet;
-  order: Order | null;
-  drinksFinished: number;
-  volumes: Record<Channel, number>;
 
-  setName: (name: string) => void;
-  remember: (b: BookMeta) => void;
-  shelve: (b: BookMeta, shelf: Shelf) => void;
-  unshelve: (id: number) => void;
-  saveProgress: (id: number, p: Omit<Progress, 'updatedAt'>) => void;
-  /** Log a page turn; returns true when this page emptied the cup. */
-  turnPage: () => boolean;
-  addHighlight: (h: Omit<Highlight, 'id' | 'createdAt'>) => Highlight;
-  updateHighlight: (id: string, patch: Partial<Highlight>) => void;
-  removeHighlight: (id: string) => void;
+  completeOnboarding: (p: Omit<Profile, 'onboarded'>) => void;
+  setProfile: (p: Partial<Profile>) => void;
   setPrefs: (p: Partial<Prefs>) => void;
-  setPet: (p: Partial<Pet>) => void;
-  placeOrder: (drink: DrinkId, food?: FoodId) => void;
-  clearOrder: () => void;
-  setVolume: (c: Channel, v: number) => void;
+  openSummary: (id: string) => void;
+  setIdea: (id: string, idea: number) => void;
+  finish: (id: string) => void;
+  rate: (id: string, rating: number) => void;
+  toggleSave: (id: string) => void;
+  addHighlight: (h: Omit<Highlight, 'id' | 'createdAt'>, s: Summary) => void;
+  removeHighlight: (id: string) => void;
+  addIdeaCard: (s: Summary, ideaIndex: number) => void;
+  removeCard: (id: string) => void;
+  reviewCard: (id: string, grade: Grade) => void;
+  logSeconds: (n: number) => void;
+  seeInsight: (id: string) => void;
+  toggleLike: (id: string) => void;
+  reset: () => void;
 }
 
-const slim = (b: BookMeta): BookMeta => ({
-  id: b.id,
-  title: b.title,
-  authors: b.authors,
-  subjects: b.subjects.slice(0, 6),
-  bookshelves: (b.bookshelves ?? []).slice(0, 4),
-  languages: b.languages,
-  download_count: b.download_count,
-  formats: Object.fromEntries(
-    Object.entries(b.formats).filter(([k]) => k === 'image/jpeg' || k.startsWith('text/plain')),
-  ),
-});
+const initial = {
+  profile: { name: '', goals: [], interests: [], dailyMinutes: 10, readTime: 'evening' as ReadTime, onboarded: false },
+  reading: {},
+  saved: [],
+  highlights: [],
+  cards: {},
+  secondsByDay: {},
+  reviewsByDay: {},
+  insightsSeen: {},
+  liked: [],
+  prefs: { fontSize: 19, serif: true },
+};
 
-/** v1 had a single cat with a `color`; v2 adds species and per-species coats. */
-export function migrateState(state: unknown, version: number) {
-  const s = (state ?? {}) as { pet?: Record<string, unknown> };
-  if (version < 2 && s.pet) {
-    const { color, ...rest } = s.pet;
-    s.pet = { species: 'cat', coat: (color as string) ?? 'ginger', ...rest };
-  }
-  return s as unknown as LibraryState;
-}
+export const ideaCardId = (summaryId: string, i: number) => `idea:${summaryId}#${i}`;
 
-export const useLibrary = create<LibraryState>()(
+export const useStore = create<State>()(
   persist(
     (set, get) => ({
-      name: '',
-      books: {},
-      shelves: {},
-      progress: {},
-      highlights: [],
-      pagesByDay: {},
-      prefs: {
-        theme: 'latte',
-        font: 'book',
-        fontSize: 19,
-        lineHeight: 1.7,
-        width: 680,
-        dailyGoal: 10,
-        timeOfDay: 'auto',
-        sfx: true,
-      },
-      pet: { species: 'cat', coat: 'ginger', name: 'Mochi', fit: 'none', visible: true },
-      order: null,
-      drinksFinished: 0,
-      volumes: { lofi: 0.6, rain: 0.35, cafe: 0.2, crackle: 0.25 },
+      ...initial,
 
-      setName: (name) => set({ name }),
-      remember: (b) => set((s) => ({ books: { ...s.books, [b.id]: slim(b) } })),
-      shelve: (b, shelf) =>
-        set((s) => ({ books: { ...s.books, [b.id]: slim(b) }, shelves: { ...s.shelves, [b.id]: shelf } })),
-      unshelve: (id) =>
-        set((s) => {
-          const shelves = { ...s.shelves };
-          delete shelves[id];
-          return { shelves };
-        }),
-
-      saveProgress: (id, p) =>
-        set((s) => {
-          const shelves =
-            p.finished && s.shelves[id] !== 'finished' && !s.progress[id]?.finished
-              ? { ...s.shelves, [id]: 'finished' as Shelf }
-              : s.shelves;
-          return { progress: { ...s.progress, [id]: { ...p, updatedAt: Date.now() } }, shelves };
-        }),
-
-      turnPage: () => {
-        const s = get();
-        const k = todayKey();
-        const pagesByDay = { ...s.pagesByDay, [k]: (s.pagesByDay[k] ?? 0) + 1 };
-        if (!s.order || s.order.level <= 0) {
-          set({ pagesByDay });
-          return false;
-        }
-        const level = Math.max(0, s.order.level - SIP);
-        const emptied = level === 0;
-        set({
-          pagesByDay,
-          order: { ...s.order, level },
-          drinksFinished: s.drinksFinished + (emptied ? 1 : 0),
-        });
-        return emptied;
-      },
-
-      addHighlight: (h) => {
-        const full: Highlight = { ...h, id: crypto.randomUUID(), createdAt: Date.now() };
-        set((s) => ({ highlights: [...s.highlights, full] }));
-        return full;
-      },
-      updateHighlight: (id, patch) =>
-        set((s) => ({ highlights: s.highlights.map((h) => (h.id === id ? { ...h, ...patch } : h)) })),
-      removeHighlight: (id) => set((s) => ({ highlights: s.highlights.filter((h) => h.id !== id) })),
-
+      completeOnboarding: (p) => set({ profile: { ...p, onboarded: true } }),
+      setProfile: (p) => set((s) => ({ profile: { ...s.profile, ...p } })),
       setPrefs: (p) => set((s) => ({ prefs: { ...s.prefs, ...p } })),
-      setPet: (p) => set((s) => ({ pet: { ...s.pet, ...p } })),
-      placeOrder: (drink, food) => set({ order: { drink, food, level: 1, orderedAt: Date.now() } }),
-      clearOrder: () => set({ order: null }),
-      setVolume: (c, v) => set((s) => ({ volumes: { ...s.volumes, [c]: v } })),
+
+      openSummary: (id) =>
+        set((s) =>
+          s.reading[id]
+            ? { reading: { ...s.reading, [id]: { ...s.reading[id], updatedAt: Date.now() } } }
+            : { reading: { ...s.reading, [id]: { idea: 0, finished: false, startedAt: Date.now(), updatedAt: Date.now() } } },
+        ),
+      setIdea: (id, idea) =>
+        set((s) => {
+          const cur = s.reading[id] ?? { idea: 0, finished: false, startedAt: Date.now(), updatedAt: Date.now() };
+          return { reading: { ...s.reading, [id]: { ...cur, idea, updatedAt: Date.now() } } };
+        }),
+      finish: (id) =>
+        set((s) => {
+          const cur = s.reading[id] ?? { idea: 0, finished: false, startedAt: Date.now(), updatedAt: Date.now() };
+          if (cur.finished) return {};
+          return { reading: { ...s.reading, [id]: { ...cur, finished: true, finishedAt: Date.now(), updatedAt: Date.now() } } };
+        }),
+      rate: (id, rating) =>
+        set((s) => (s.reading[id] ? { reading: { ...s.reading, [id]: { ...s.reading[id], rating } } } : {})),
+      toggleSave: (id) => set((s) => ({ saved: s.saved.includes(id) ? s.saved.filter((x) => x !== id) : [id, ...s.saved] })),
+
+      addHighlight: (h, summary) => {
+        const full: Highlight = { ...h, id: crypto.randomUUID(), createdAt: Date.now() };
+        const card = newCard({
+          id: `hl:${full.id}`,
+          kind: 'highlight',
+          summaryId: h.summaryId,
+          ideaIndex: h.ideaIndex,
+          front: `${summary.title}: “${summary.ideas[h.ideaIndex]?.title ?? ''}”. What did you highlight here?`,
+          back: h.text,
+        });
+        set((s) => ({ highlights: [full, ...s.highlights], cards: { ...s.cards, [card.id]: card } }));
+      },
+      removeHighlight: (id) =>
+        set((s) => {
+          const cards = { ...s.cards };
+          delete cards[`hl:${id}`];
+          return { highlights: s.highlights.filter((h) => h.id !== id), cards };
+        }),
+
+      addIdeaCard: (summary, i) => {
+        const id = ideaCardId(summary.id, i);
+        if (get().cards[id]) return;
+        const idea = summary.ideas[i];
+        const card = newCard({
+          id,
+          kind: 'idea',
+          summaryId: summary.id,
+          ideaIndex: i,
+          front: `${summary.title}: what’s the idea behind “${idea.title}”?`,
+          back: idea.line,
+        });
+        set((s) => ({ cards: { ...s.cards, [id]: card } }));
+      },
+      removeCard: (id) =>
+        set((s) => {
+          const cards = { ...s.cards };
+          delete cards[id];
+          return { cards };
+        }),
+      reviewCard: (id, grade) =>
+        set((s) => {
+          const c = s.cards[id];
+          if (!c) return {};
+          const k = dayKey();
+          return {
+            cards: { ...s.cards, [id]: review(c, grade) },
+            reviewsByDay: { ...s.reviewsByDay, [k]: (s.reviewsByDay[k] ?? 0) + 1 },
+          };
+        }),
+
+      logSeconds: (n) =>
+        set((s) => {
+          const k = dayKey();
+          return { secondsByDay: { ...s.secondsByDay, [k]: (s.secondsByDay[k] ?? 0) + n } };
+        }),
+      seeInsight: (id) =>
+        set((s) => {
+          const k = dayKey();
+          const seen = s.insightsSeen[k] ?? [];
+          return seen.includes(id) ? {} : { insightsSeen: { ...s.insightsSeen, [k]: [...seen, id] } };
+        }),
+      toggleLike: (id) => set((s) => ({ liked: s.liked.includes(id) ? s.liked.filter((x) => x !== id) : [...s.liked, id] })),
+      reset: () => set({ ...initial }),
     }),
-    { name: 'bookly-cafe', version: 2, migrate: migrateState },
+    { name: 'bookly', version: 1 },
   ),
 );
 
-/** Consecutive days (ending today or yesterday) with at least one page read. */
-export function streak(pagesByDay: Record<string, number>, now = new Date()): number {
-  let n = 0;
-  const d = new Date(now);
-  if (!pagesByDay[todayKey(d)]) d.setDate(d.getDate() - 1);
-  while (pagesByDay[todayKey(d)]) {
-    n++;
-    d.setDate(d.getDate() - 1);
-  }
-  return n;
+/* ───────── AI summaries, kept separately ───────── */
+
+interface AiState {
+  items: Record<string, Summary>;
+  add: (s: Summary) => void;
+  remove: (id: string) => void;
 }
 
-/** One loyalty stamp for every day the reading goal was met. */
-export function stampCount(pagesByDay: Record<string, number>, goal: number): number {
-  return Object.values(pagesByDay).filter((p) => p >= goal).length;
-}
+export const useAi = create<AiState>()(
+  persist(
+    (set) => ({
+      items: {},
+      add: (s) => set((st) => ({ items: { ...st.items, [s.id]: s } })),
+      remove: (id) =>
+        set((st) => {
+          const items = { ...st.items };
+          delete items[id];
+          return { items };
+        }),
+    }),
+    { name: 'bookly-ai', version: 1 },
+  ),
+);
 
-export function currentTimeOfDay(pref: Prefs['timeOfDay'], now = new Date()): TimeOfDay {
-  if (pref !== 'auto') return pref;
-  const h = now.getHours();
-  if (h >= 5 && h < 11) return 'morning';
-  if (h >= 11 && h < 17) return 'day';
-  if (h >= 17 && h < 20) return 'golden';
-  return 'night';
+/** Look up a written or AI summary by id. */
+export const findSummary = (id: string): Summary | undefined => getSummary(id) ?? useAi.getState().items[id];
+
+export function useSummary(id: string | undefined): Summary | undefined {
+  const ai = useAi((s) => (id ? s.items[id] : undefined));
+  return id ? (getSummary(id) ?? ai) : undefined;
 }
