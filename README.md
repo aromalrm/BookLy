@@ -1,13 +1,14 @@
 # BookLy
 
-**Key ideas from great books, in 15 minutes.** BookLy is a dark, premium book-summary app built with React. Read or listen to short summaries of classic nonfiction, watch daily insights, keep a streak, and remember what you read with spaced-repetition review cards.
+**Learn the big ideas from great books, a few minutes a day.** BookLy is a bright, playful book-summary app built with React, with Pip the book as your reading buddy. Read or listen to short summaries of classic nonfiction, watch daily insights, keep a streak, and remember what you read with spaced-repetition review cards.
 
 ## Features
 
 | | |
 |---|---|
-| **Onboarding** | A short quiz (goals, interests, daily minutes, preferred time) that builds a personal plan |
-| **For you** | Greeting, daily goal ring and streak, daily insight stories, continue reading, picks from your interests, topics and collections |
+| **Onboarding** | A step-by-step quiz with Pip (topics, reasons, daily goal, reading time, name) that ends with your first book |
+| **Learn** | Pip's greeting, continue reading, daily insight stories, picks from your topics, collections, and a side rail with your streak, daily goal and reviews |
+| **Real covers** | Each book shows its cover from Open Library (the most popular edition with a cover), drawn as a 3D book. Books without one get a cloth-bound classic cover |
 | **20 original summaries** | Written for BookLy from public-domain classics: Meditations, The Art of War, Walden, Seneca, Franklin, The Prince, Tao Te Ching, Wealth of Nations, Up from Slavery and more. Each one has 4–6 key ideas, a one-line takeaway per idea, who it's for and action steps |
 | **Reader** | One key idea per step, a progress bar, text size and serif or sans, keyboard arrows. Select text to highlight it. Finish screen with a takeaways checklist and a rating |
 | **Listen** | Text-to-speech in the browser, idea by idea, with speed control and a mini player that keeps playing while you browse |
@@ -41,8 +42,9 @@ Other scripts: `npm test` (vitest), `npm run typecheck`, `npm run build`, `npm r
 1. Import the repository on vercel.com. The Vite preset is detected automatically.
 2. To turn on AI summaries, add `ANTHROPIC_API_KEY` under **Project → Settings → Environment Variables**, then redeploy. Without it the app works fully and the "Summarize any book" search is hidden.
 
-The two server routes live in `api/`:
+The server routes live in `api/`:
 
+- `GET /api/cover?title=…&author=…` looks up a book's cover on Open Library and redirects to the image. Each lookup is cached at the CDN.
 - `GET /api/gutenberg?search=…` searches Project Gutenberg through Gutendex.
 - `GET /api/summarize?id=<gutenberg id>` downloads the book and asks Claude for a summary. `GET /api/summarize` alone reports whether a key is configured.
 

@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import type { Summary } from '../content';
 import { BookCard } from '../components/BookCard';
 import { Icon } from '../components/Icon';
+import { Mascot } from '../components/Mascot';
 import { findSummary, useStore } from '../lib/store';
 
 const TABS = [
@@ -86,6 +87,7 @@ export function Library() {
 function Empty({ text }: { text: string }) {
   return (
     <div className="empty">
+      <Mascot mood="sleep" size={90} />
       <p className="muted">{text}</p>
       <Link className="btn" to="/explore">
         Explore summaries

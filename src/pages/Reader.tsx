@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { SUMMARIES, minutesFor, type Summary } from '../content';
 import { Cover } from '../components/Cover';
 import { Icon } from '../components/Icon';
+import { Mascot } from '../components/Mascot';
 import { usePlayer, supportsSpeech } from '../lib/player';
 import { ideaCardId, useStore, useSummary, type Highlight } from '../lib/store';
 import { toast } from '../lib/ui';
@@ -161,10 +162,8 @@ function ReaderInner({ s }: { s: Summary }) {
         <button className="icon-btn" onClick={() => nav(`/book/${s.id}`)} aria-label="Close reader">
           <Icon name="x" />
         </button>
-        <div className="reader-progress" aria-label={`Step ${step + 1} of ${n + 2}`}>
-          {Array.from({ length: n + 1 }, (_, i) => (
-            <button key={i} className={i < step ? 'done' : i === step ? 'now' : ''} onClick={() => go(i)} aria-label={i === 0 ? 'Introduction' : `Key idea ${i}`} />
-          ))}
+        <div className="xp-bar" role="progressbar" aria-label={`Step ${step + 1} of ${n + 2}`} aria-valuenow={step} aria-valuemin={0} aria-valuemax={n + 1}>
+          <i style={{ width: `${(step / (n + 1)) * 100}%` }} />
         </div>
         <div className="reader-tools">
           {supportsSpeech() && (
@@ -222,7 +221,7 @@ function ReaderInner({ s }: { s: Summary }) {
         {step === 0 && (
           <section className="reader-intro">
             <Cover id={s.id} title={s.title} author={s.author} size="md" ai={s.source === 'ai'} />
-            <span className="eyebrow">Introduction · {minutesFor(s)} min</span>
+            <span className="tag">Introduction · {minutesFor(s)} min</span>
             <h1>{s.title}</h1>
             <p className="author">{s.author}</p>
             <p className="text">{s.about}</p>
@@ -238,7 +237,7 @@ function ReaderInner({ s }: { s: Summary }) {
 
         {idea && (
           <section className="reader-idea" key={step}>
-            <span className="eyebrow">
+            <span className="tag">
               Key idea {ideaIdx + 1} of {n}
             </span>
             <h1>{idea.title}</h1>
@@ -272,12 +271,23 @@ function ReaderInner({ s }: { s: Summary }) {
 
         {step === n + 1 && (
           <section className="reader-finish">
-            <div className="finish-burst" aria-hidden>
-              🎉
+            <Mascot mood="cheer" size={140} className="bob" />
+            <h1 className="finish-title">Summary complete!</h1>
+            <div className="finish-stats">
+              <div className="fstat c-yellow">
+                <span>Key ideas</span>
+                <b>{n}</b>
+              </div>
+              <div className="fstat c-blue">
+                <span>Minutes</span>
+                <b>{minutesFor(s)}</b>
+              </div>
+              <div className="fstat c-green">
+                <span>Highlights</span>
+                <b>{highlights.filter((h) => h.summaryId === s.id).length}</b>
+              </div>
             </div>
-            <span className="eyebrow">Summary complete</span>
-            <h1>You finished {s.title}</h1>
-            <p className="muted">Nice work. Here’s what to do with it this week:</p>
+            <h3>Try these this week</h3>
             <ul className="takeaways">
               {s.takeaways.map((t) => (
                 <li key={t}>
@@ -345,12 +355,12 @@ function ReaderInner({ s }: { s: Summary }) {
 
       {step <= n && (
         <footer className="reader-nav">
-          <button className="btn ghost" onClick={() => go(step - 1)} disabled={step === 0}>
-            <Icon name="left" size={18} /> Back
+          <button className="btn" onClick={() => go(step - 1)} disabled={step === 0}>
+            Back
           </button>
           <span className="muted small">{step === 0 ? 'Introduction' : `${ideaIdx + 1} / ${n}`}</span>
           <button className="btn primary" onClick={() => go(step + 1)}>
-            {step === 0 ? 'Start' : step === n ? 'Finish' : 'Next'} <Icon name="right" size={18} />
+            {step === 0 ? 'Start' : step === n ? 'Finish' : 'Continue'}
           </button>
         </footer>
       )}

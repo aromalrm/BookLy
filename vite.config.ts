@@ -1,9 +1,11 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { handleCover } from './api/_lib/cover.ts';
 import { handleGutenberg } from './api/_lib/gutenberg.ts';
 import { handleSummarize } from './api/_lib/summarize.ts';
 
 const ROUTES: Record<string, (req: Request) => Promise<Response>> = {
+  '/api/cover': handleCover,
   '/api/gutenberg': handleGutenberg,
   '/api/summarize': handleSummarize,
 };

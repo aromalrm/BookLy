@@ -1,19 +1,14 @@
-/** Generated cover art: a deterministic gradient + motif per book. */
-const PALETTES: [string, string, string][] = [
-  ['#6D5BFF', '#FF6B8B', '#FFD3DD'],
-  ['#0EA5A4', '#3B82F6', '#CFFAFE'],
-  ['#F59E0B', '#EF4444', '#FEF3C7'],
-  ['#8B5CF6', '#EC4899', '#F5D0FE'],
-  ['#10B981', '#0EA5E9', '#D1FAE5'],
-  ['#F97316', '#DB2777', '#FFE4E6'],
-  ['#6366F1', '#22D3EE', '#E0E7FF'],
-  ['#84CC16', '#14B8A6', '#ECFCCB'],
-  ['#E11D48', '#7C3AED', '#FCE7F3'],
-  ['#FBBF24', '#F472B6', '#FEF9C3'],
+/** Cloth colours for the fallback "classic hardback" cover, picked per book. */
+const CLOTH: { bg: string; ink: string }[] = [
+  { bg: '#7B2D26', ink: '#E9C46A' }, // oxblood + gold
+  { bg: '#1F3A5F', ink: '#E9C46A' }, // navy + gold
+  { bg: '#2F5D50', ink: '#F1E3C6' }, // forest + cream
+  { bg: '#C8963E', ink: '#2B2118' }, // mustard + ink
+  { bg: '#3E2C41', ink: '#E7C9A9' }, // plum + blush
+  { bg: '#1E6B73', ink: '#F4E6C8' }, // teal + cream
+  { bg: '#B24C2E', ink: '#FBEBD3' }, // terracotta + cream
+  { bg: '#2B2D33', ink: '#D9B26A' }, // charcoal + gold
 ];
-
-export type Motif = 'sun' | 'arcs' | 'stripes' | 'grid' | 'rings' | 'wave';
-const MOTIFS: Motif[] = ['sun', 'arcs', 'stripes', 'grid', 'rings', 'wave'];
 
 export function hashStr(s: string): number {
   let h = 2166136261;
@@ -21,8 +16,11 @@ export function hashStr(s: string): number {
   return h >>> 0;
 }
 
-export function coverFor(id: string) {
-  const h = hashStr(id);
-  const [a, b, ink] = PALETTES[h % PALETTES.length];
-  return { a, b, ink, motif: MOTIFS[(h >>> 8) % MOTIFS.length], angle: 120 + ((h >>> 16) % 120) };
-}
+export const clothFor = (id: string) => CLOTH[hashStr(id) % CLOTH.length];
+
+/** Bright, flat story backgrounds. */
+const STORY = ['#FF6B3D', '#2E90FA', '#3DBE5B', '#9B6BFF', '#F0453A', '#14A6A0', '#E0A400', '#E8578E'];
+export const storyColor = (id: string) => STORY[hashStr(id) % STORY.length];
+
+export const coverUrl = (title: string, author: string) =>
+  `/api/cover?${new URLSearchParams({ title, author })}`;

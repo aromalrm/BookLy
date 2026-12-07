@@ -1,43 +1,65 @@
-import { coverFor, type Motif } from '../lib/covers';
+import { useEffect, useState } from 'react';
+import { clothFor, coverUrl } from '../lib/covers';
 
-function MotifArt({ motif, ink }: { motif: Motif; ink: string }) {
-  const s = { stroke: ink, strokeWidth: 1.4, fill: 'none', opacity: 0.55 };
-  switch (motif) {
-    case 'sun':
-      return (
-        <g>
-          <circle cx="78" cy="118" r="34" fill={ink} opacity=".22" />
-          {Array.from({ length: 9 }, (_, i) => (
-            <line key={i} x1="78" y1="118" x2={78 + Math.cos((Math.PI * (i + 0.5)) / 9 + Math.PI) * 60} y2={118 + Math.sin((Math.PI * (i + 0.5)) / 9 + Math.PI) * 60} {...s} />
-          ))}
-        </g>
-      );
-    case 'arcs':
-      return <g>{[16, 30, 44, 58].map((r) => <path key={r} d={`M${100 - r} 150 A${r} ${r} 0 0 1 ${100 + r} 150`} {...s} />)}</g>;
-    case 'stripes':
-      return <g>{Array.from({ length: 7 }, (_, i) => <line key={i} x1={-10 + i * 18} y1="150" x2={40 + i * 18} y2="92" {...s} />)}</g>;
-    case 'grid':
-      return <g>{Array.from({ length: 16 }, (_, i) => <circle key={i} cx={58 + (i % 4) * 12} cy={98 + Math.floor(i / 4) * 12} r="2.4" fill={ink} opacity=".5" />)}</g>;
-    case 'rings':
-      return <g>{[10, 20, 30].map((r) => <circle key={r} cx="28" cy="120" r={r} {...s} />)}</g>;
-    case 'wave':
-      return <g>{[0, 10, 20, 30].map((d) => <path key={d} d={`M0 ${112 + d} q 25 -14 50 0 t 50 0`} {...s} />)}</g>;
-  }
-}
+/** Remember lookups that found nothing, so we don't ask again this session. */
+const missing = new Set<string>();
 
-/** A generated book cover. The art is decorative; the title is real text for accessibility. */
-export function Cover({ id, title, author, size = 'md', ai = false }: { id: string; title: string; author: string; size?: 'sm' | 'md' | 'lg'; ai?: boolean }) {
-  const c = coverFor(id);
+/**
+ * A book: the real cover from Open Library when there is one, drawn with a spine and page edges.
+ * Until it loads (or if none exists) it shows a cloth-bound classic with the title stamped on.
+ */
+export function Cover({
+  id,
+  title,
+  author,
+  size = 'md',
+  ai = false,
+  flat = false,
+}: {
+  id: string;
+  title: string;
+  author: string;
+  size?: 'xs' | 'sm' | 'md' | 'lg';
+  ai?: boolean;
+  flat?: boolean;
+}) {
+  const src = coverUrl(title, author);
+  const [state, setState] = useState<'loading' | 'ok' | 'none'>(missing.has(src) ? 'none' : 'loading');
+  useEffect(() => setState(missing.has(src) ? 'none' : 'loading'), [src]);
+  const cloth = clothFor(id);
+
   return (
-    <div className={`cover cover-${size}`} style={{ background: `linear-gradient(${c.angle}deg, ${c.a}, ${c.b})` }}>
-      <svg className="cover-art" viewBox="0 0 100 150" preserveAspectRatio="xMidYMid slice" aria-hidden>
-        <MotifArt motif={c.motif} ink={c.ink} />
-      </svg>
-      <div className="cover-text">
-        <span className="cover-title">{title}</span>
-        <span className="cover-author">{author}</span>
+    <div className={`book book-${size} ${flat ? 'flat' : ''} ${state === 'ok' ? 'has-img' : ''}`}>
+      <div className="book-face" style={{ background: cloth.bg, color: cloth.ink }}>
+        <div className="cloth" aria-hidden={state === 'ok'}>
+          <span className="cloth-rule" />
+          <span className="cloth-title">{title}</span>
+          <span className="cloth-orn">✦</span>
+          {author && <span className="cloth-author">{author}</span>}
+          <span className="cloth-rule" />
+        </div>
+        {state !== 'none' && (
+          <img
+            src={src}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onLoad={(e) => {
+              // Open Library serves a 1×1 placeholder for some ids.
+              if (e.currentTarget.naturalWidth < 20) {
+                missing.add(src);
+                setState('none');
+              } else setState('ok');
+            }}
+            onError={() => {
+              missing.add(src);
+              setState('none');
+            }}
+          />
+        )}
+        <span className="book-spine" aria-hidden />
       </div>
-      {ai && <span className="cover-badge">AI</span>}
+      {ai && <span className="book-badge">AI</span>}
     </div>
   );
 }

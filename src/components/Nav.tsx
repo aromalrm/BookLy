@@ -4,9 +4,10 @@ import { useStore } from '../lib/store';
 import { isDue } from '../lib/srs';
 import { GoalRing } from './GoalRing';
 import { Icon, type IconName } from './Icon';
+import { Mascot } from './Mascot';
 
 const LINKS: { to: string; label: string; icon: IconName }[] = [
-  { to: '/', label: 'For you', icon: 'home' },
+  { to: '/', label: 'Learn', icon: 'home' },
   { to: '/explore', label: 'Explore', icon: 'compass' },
   { to: '/cards', label: 'Cards', icon: 'cards' },
   { to: '/library', label: 'Library', icon: 'bookmark' },
@@ -16,19 +17,8 @@ const LINKS: { to: string; label: string; icon: IconName }[] = [
 export function Logo() {
   return (
     <span className="logo">
-      <span className="logo-mark" aria-hidden>
-        <svg viewBox="0 0 32 32" width="28" height="28">
-          <defs>
-            <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#8B7CFF" />
-              <stop offset="1" stopColor="#FF7A8A" />
-            </linearGradient>
-          </defs>
-          <rect width="32" height="32" rx="9" fill="url(#lg)" />
-          <path d="M9 9h6.5a4 4 0 0 1 0 8H9zM9 17h7.5a4 4 0 0 1 0 8H9z" fill="none" stroke="#0B0B10" strokeWidth="2.6" strokeLinejoin="round" />
-        </svg>
-      </span>
-      BookLy
+      <Mascot size={30} />
+      <span className="logo-word">bookly</span>
     </span>
   );
 }
@@ -58,17 +48,17 @@ export function Sidebar() {
           </NavLink>
         ))}
       </nav>
-      <div className="side-goal card">
-        <GoalRing value={today / goal} size={52} stroke={6}>
-          <Icon name="flame" size={18} fill className={streak(secondsByDay) > 0 ? 'flame-on' : 'flame-off'} />
+      <NavLink to="/profile" className="side-goal">
+        <GoalRing value={today / goal} size={48} stroke={6}>
+          <Icon name="flame" size={20} fill className={streak(secondsByDay) > 0 ? 'flame-on' : 'flame-off'} />
         </GoalRing>
         <div>
-          <b>{streak(secondsByDay)}-day streak</b>
+          <b>{streak(secondsByDay)} day streak</b>
           <span className="muted small">
-            {Math.min(profile.dailyMinutes, Math.floor(today / 60))}/{profile.dailyMinutes} min today
+            {Math.min(profile.dailyMinutes, Math.floor(today / 60))} of {profile.dailyMinutes} min today
           </span>
         </div>
-      </div>
+      </NavLink>
     </aside>
   );
 }

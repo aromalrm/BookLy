@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { CATEGORIES, COLLECTIONS, SUMMARIES, searchSummaries, type CategoryId } from '../content';
 import { BookCard } from '../components/BookCard';
 import { Icon } from '../components/Icon';
+import { Mascot } from '../components/Mascot';
 import { aiEnabled, authorName, searchGutenberg, type GutenbergBook } from '../lib/ai';
 import { useAi } from '../lib/store';
 
@@ -77,6 +78,7 @@ export function Explore() {
         </div>
       ) : (
         <div className="empty">
+          <Mascot mood="sad" size={90} />
           <p>No summaries match “{q}”.</p>
           {ai && <p className="muted">Try searching the full Project Gutenberg catalog below and let AI summarize it.</p>}
         </div>
@@ -109,7 +111,7 @@ function AiFinder({ initial }: { initial: string }) {
   };
 
   return (
-    <section className="ai-finder card glow">
+    <section className="ai-finder card">
       <div className="ai-finder-head">
         <span className="ai-icon">
           <Icon name="sparkle" />

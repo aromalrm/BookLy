@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
+import { Mascot, Speech } from '../components/Mascot';
 import { intervalLabel, isDue, nextInterval, type Grade } from '../lib/srs';
 import { findSummary, useStore } from '../lib/store';
 import { dayKey } from '../lib/dates';
@@ -36,10 +37,8 @@ export function Cards() {
       return (
         <main className="page cards">
           <div className="session-done card glow">
-            <span className="finish-burst" aria-hidden>
-              🧠
-            </span>
-            <h1>Session complete</h1>
+            <Mascot mood="cheer" size={130} className="bob" />
+            <h1>Session complete!</h1>
             <p className="muted">
               You reviewed {session.length} card{session.length === 1 ? '' : 's'}. {reviewsByDay[dayKey()] ?? 0} reviews today.
             </p>
@@ -75,7 +74,7 @@ export function Cards() {
           <button className="icon-btn" onClick={() => setSession(null)} aria-label="End session">
             <Icon name="x" />
           </button>
-          <div className="onb-progress">
+          <div className="xp-bar">
             <i style={{ width: `${(pos / session.length) * 100}%` }} />
           </div>
           <span className="muted small">
@@ -118,10 +117,16 @@ export function Cards() {
     <main className="page cards">
       <header className="page-head">
         <h1>Review cards</h1>
-        <p className="muted">Spaced repetition shows each idea again just before you’d forget it.</p>
       </header>
 
-      <section className="card glow deck-hero">
+      <section className="card deck-hero">
+        <Speech mood={due.length ? 'happy' : all.length ? 'sleep' : 'think'} size={80}>
+          {due.length
+            ? `${due.length} card${due.length === 1 ? ' is' : 's are'} ready. Let’s lock those ideas in!`
+            : all.length
+              ? 'All caught up! I’ll bring cards back right before you’d forget them.'
+              : 'Your deck is empty. Add ideas while you read and they’ll show up here.'}
+        </Speech>
         <div className="deck-stats">
           <div>
             <b>{due.length}</b>
@@ -141,14 +146,11 @@ export function Cards() {
             <Icon name="bolt" size={18} /> Review {due.length} card{due.length === 1 ? '' : 's'}
           </button>
         ) : all.length ? (
-          <p className="muted">All caught up. Come back later for your next reviews.</p>
+          null
         ) : (
-          <div>
-            <p className="muted">Your deck is empty. Add key ideas while reading, highlight text, or save daily insights.</p>
-            <Link className="btn primary" to="/explore">
-              Find a summary
-            </Link>
-          </div>
+          <Link className="btn primary" to="/explore">
+            Find a summary
+          </Link>
         )}
       </section>
 

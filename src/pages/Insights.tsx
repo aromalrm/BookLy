@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { categoryLabel, dailyInsights, getSummary } from '../content';
 import { Icon } from '../components/Icon';
-import { coverFor } from '../lib/covers';
+import { storyColor } from '../lib/covers';
+import { Cover } from '../components/Cover';
+import { Mascot } from '../components/Mascot';
 import { dayKey } from '../lib/dates';
 import { ideaCardId, useStore } from '../lib/store';
 import { toast } from '../lib/ui';
@@ -66,9 +68,7 @@ export function Insights() {
     return (
       <div className="stories-view done">
         <div className="story-done">
-          <span className="finish-burst" aria-hidden>
-            ✨
-          </span>
+          <Mascot mood="cheer" size={130} className="bob" />
           <h1>You’re all caught up</h1>
           <p className="muted">New insights arrive every day, picked from your interests.</p>
           <div className="row-actions">
@@ -85,12 +85,11 @@ export function Insights() {
   }
 
   const s = getSummary(story.summaryId)!;
-  const c = coverFor(s.id);
   const isLiked = liked.includes(story.id);
   const inCards = !!cards[ideaCardId(s.id, story.ideaIndex)];
 
   return (
-    <div className="stories-view" style={{ background: `radial-gradient(120% 80% at 20% 0%, ${c.a}55, transparent 60%), radial-gradient(100% 70% at 100% 100%, ${c.b}55, transparent 60%), var(--bg)` }}>
+    <div className="stories-view" style={{ background: storyColor(s.id) }}>
       <div className="story-frame">
         <div className="story-bars">
           {stories.map((st, k) => (
@@ -117,10 +116,16 @@ export function Insights() {
           onPointerUp={() => setPaused(false)}
           onPointerLeave={() => setPaused(false)}
         >
-          <span className="eyebrow">Insight {i + 1} of {stories.length}</span>
+          <div className="story-book">
+            <Cover id={s.id} title={s.title} author={s.author} size="xs" />
+            <span>
+              <b>{s.title}</b>
+              <span>{s.author}</span>
+            </span>
+          </div>
           <h1>{story.line}</h1>
           <p>{story.text}</p>
-          <span className="muted small">From “{story.title}” in {s.title} by {s.author}</span>
+          <span className="muted small">From “{story.title}”</span>
         </div>
 
         <button className="story-tap left" onClick={() => setI((x) => Math.max(0, x - 1))} aria-label="Previous insight" />

@@ -4,6 +4,7 @@ import { SUMMARIES, categoryLabel, gutenbergUrl, minutesFor } from '../content';
 import { BookCard, Row } from '../components/BookCard';
 import { Cover } from '../components/Cover';
 import { Icon } from '../components/Icon';
+import { Mascot } from '../components/Mascot';
 import { summarizeBook } from '../lib/ai';
 import { usePlayer, supportsSpeech } from '../lib/player';
 import { useAi, useStore, useSummary } from '../lib/store';
@@ -40,10 +41,9 @@ export function SummaryPage() {
         <Icon name="left" />
       </button>
       <section className="summary-hero">
-        <div className="hero-glow" style={{ background: 'var(--glow)' }} aria-hidden />
         <Cover id={s.id} title={s.title} author={s.author} size="lg" ai={s.source === 'ai'} />
         <div className="summary-head">
-          <span className="eyebrow">
+          <span className="tag">
             {categoryLabel(s.category)} {s.year ? `· ${s.year}` : ''}
           </span>
           <h1>{s.title}</h1>
@@ -64,7 +64,7 @@ export function SummaryPage() {
           </div>
           <div className="summary-actions">
             <Link className="btn primary big" to={`/read/${s.id}`}>
-              <Icon name="type" size={18} /> {r?.finished ? 'Read again' : r ? 'Continue' : 'Read'}
+              {r?.finished ? 'Read again' : r ? 'Continue' : 'Start reading'}
             </Link>
             {supportsSpeech() && (
               <button className="btn big" onClick={() => play(s.id, r && !r.finished ? r.idea : -1)}>
@@ -201,7 +201,7 @@ export function AiBook() {
 
   return (
     <main className="page ai-book">
-      <div className="ai-working card glow">
+      <div className="ai-working card">
         {error ? (
           <>
             <h1>That didn’t work</h1>
@@ -217,7 +217,7 @@ export function AiBook() {
           </>
         ) : (
           <>
-            <div className="orb" aria-hidden />
+            <Mascot mood="think" size={110} className="bob" />
             <h1>Writing your summary…</h1>
             <ol className="steps">
               {STEPS.map((label, i) => (
